@@ -1,0 +1,1209 @@
+/* ============================================
+   Nexora CRM — Indigo & Midnight Theme
+   ============================================ */
+
+:root {
+    --neon: #00d4ff;
+    --neon-bright: #00e5ff;
+    --neon-dim: #00a8cc;
+    --neon-glow: rgba(0, 212, 255, 0.25);
+    --neon-glow-strong: rgba(0, 212, 255, 0.4);
+    --neon-text: #00d4ff;
+    --black-900: #0a0a0f;
+    --black-800: #0f0f18;
+    --black-700: #141420;
+    --black-600: #1a1a2e;
+    --black-500: #22223a;
+    --black-400: #2a2a45;
+    --black-300: #363655;
+    --black-200: #444466;
+    --black-100: #555577;
+    --white: #f0f0f5;
+    --white-dim: #c8c8d8;
+    --white-muted: #9999b0;
+    --success: #00ff88;
+    --success-bg: rgba(0, 255, 136, 0.1);
+    --warning: #ffaa00;
+    --warning-bg: rgba(255, 170, 0, 0.1);
+    --danger: #ff3355;
+    --danger-bg: rgba(255, 51, 85, 0.1);
+    --radius: 10px;
+    --radius-sm: 6px;
+    --shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+    --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.6);
+    --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.7);
+    --shadow-neon: 0 0 15px rgba(0, 212, 255, 0.15);
+    --transition: all 0.2s ease;
+    --border: 1px solid rgba(0, 212, 255, 0.12);
+    --border-bright: 1px solid rgba(0, 212, 255, 0.3);
+}
+
+/* --- Override Django CSS variables --- */
+html[data-theme="light"],
+html[data-theme="dark"],
+:root {
+    --header-color: var(--neon);
+    --header-branding-color: var(--neon);
+    --header-bg: var(--black-800);
+    --header-link-color: var(--white);
+    --breadcrumbs-fg: var(--white-muted);
+    --breadcrumbs-link-fg: var(--neon);
+    --breadcrumbs-bg: var(--black-700);
+    --link-fg: var(--neon);
+    --link-hover-color: var(--neon-bright);
+    --link-selected-fg: var(--neon-bright);
+    --body-bg: var(--black-900);
+    --darkened-bg: var(--black-700);
+    --selected-bg: rgba(0, 212, 255, 0.08);
+    --selected-row: rgba(0, 212, 255, 0.08);
+    --button-fg: var(--black-900);
+    --button-bg: var(--neon);
+    --button-hover-bg: var(--neon-bright);
+    --default-button-bg: var(--neon);
+    --default-button-hover-bg: var(--neon-bright);
+    --close-button-bg: var(--danger);
+    --close-button-hover-bg: #ff1133;
+    --delete-button-bg: var(--danger);
+    --delete-button-hover-bg: #ff1133;
+    --object-tools-fg: var(--white);
+    --object-tools-bg: var(--black-400);
+    --object-tools-hover-bg: var(--black-300);
+}
+
+/* ===================== GLOBAL ===================== */
+
+body {
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--black-900);
+    color: var(--white);
+    -webkit-font-smoothing: antialiased;
+}
+
+/* ===================== HEADER ===================== */
+
+#header {
+    background: var(--black-800);
+    padding: 14px 28px;
+    box-shadow: 0 2px 20px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(0, 212, 255, 0.15);
+    border-bottom: 1px solid rgba(0, 212, 255, 0.2);
+}
+
+#header h1,
+#header #branding h1 {
+    font-weight: 800;
+    font-size: 1.4rem;
+    letter-spacing: 0.02em;
+}
+
+#branding h1 a:link,
+#branding h1 a:visited {
+    color: var(--neon);
+    text-shadow: 0 0 20px rgba(0, 212, 255, 0.5), 0 0 40px rgba(0, 212, 255, 0.2);
+}
+
+#header a:link,
+#header a:visited {
+    color: var(--white-dim);
+    text-decoration: none;
+    transition: var(--transition);
+}
+
+#header a:hover {
+    color: var(--neon);
+    text-shadow: 0 0 8px var(--neon-glow);
+}
+
+#user-tools {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--white-muted);
+}
+
+#user-tools a {
+    color: var(--neon-dim);
+    border-bottom: 1px solid rgba(0, 212, 255, 0.2);
+    padding-bottom: 1px;
+}
+
+#user-tools a:hover {
+    color: var(--neon);
+    border-bottom-color: var(--neon);
+}
+
+/* ===================== BREADCRUMBS ===================== */
+
+div.breadcrumbs {
+    background: var(--black-800);
+    border-bottom: var(--border);
+    padding: 12px 28px;
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: var(--white-muted);
+}
+
+div.breadcrumbs a {
+    color: var(--neon);
+    text-decoration: none;
+    font-weight: 600;
+}
+
+div.breadcrumbs a:hover {
+    color: var(--neon-bright);
+    text-shadow: 0 0 8px var(--neon-glow);
+}
+
+/* ===================== CONTENT AREA ===================== */
+
+#content {
+    padding: 28px;
+}
+
+#content h1 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--white);
+    margin-bottom: 20px;
+    letter-spacing: -0.01em;
+}
+
+#content h2 {
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--white-dim);
+    margin-bottom: 12px;
+}
+
+/* ===================== MODULES / CARDS ===================== */
+
+.module {
+    background: var(--black-700);
+    border: var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    margin-bottom: 20px;
+    overflow: hidden;
+}
+
+.module h2,
+.module caption {
+    background: var(--black-600);
+    color: var(--neon);
+    font-size: 0.82rem;
+    font-weight: 700;
+    padding: 14px 18px;
+    border-bottom: var(--border);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+
+/* ===================== DASHBOARD ===================== */
+
+.dashboard #content-main {
+    display: grid;
+    gap: 20px;
+}
+
+#content-main .module table {
+    width: 100%;
+}
+
+#content-main .module th {
+    display: none;
+}
+
+#content-main .module td {
+    padding: 0;
+}
+
+#content-main .module td a {
+    display: block;
+    padding: 11px 18px;
+    color: var(--white-dim);
+    text-decoration: none;
+    font-weight: 500;
+    font-size: 0.9rem;
+    transition: var(--transition);
+    border-bottom: 1px solid rgba(0, 212, 255, 0.06);
+}
+
+#content-main .module td a:hover {
+    background: rgba(0, 212, 255, 0.06);
+    color: var(--neon);
+    padding-left: 24px;
+    text-shadow: 0 0 8px var(--neon-glow);
+}
+
+#content-main .module tr:last-child td a {
+    border-bottom: none;
+}
+
+/* Recent actions sidebar */
+#content-related {
+    margin-top: 0;
+}
+
+#content-related .module h2 {
+    background: var(--black-600);
+    color: var(--neon);
+}
+
+#content-related .module li {
+    padding: 10px 18px;
+    border-bottom: 1px solid rgba(0, 212, 255, 0.06);
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: var(--white-dim);
+}
+
+#content-related .actionlist li {
+    padding: 10px 18px;
+}
+
+#content-related .module li:last-child {
+    border-bottom: none;
+}
+
+#content-related .module li a {
+    color: var(--neon);
+}
+
+/* ===================== TABLES / CHANGE LIST ===================== */
+
+#changelist {
+    background: transparent;
+}
+
+#changelist .results {
+    background: var(--black-700);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    border: var(--border);
+}
+
+#result_list {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+#result_list thead th {
+    background: var(--black-600);
+    color: var(--neon-dim);
+    font-size: 0.73rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 13px 14px;
+    border-bottom: 1px solid rgba(0, 212, 255, 0.2);
+    white-space: nowrap;
+}
+
+#result_list thead th a {
+    color: var(--neon-dim);
+    text-decoration: none;
+}
+
+#result_list thead th a:hover {
+    color: var(--neon);
+    text-shadow: 0 0 6px var(--neon-glow);
+}
+
+#result_list thead th.sorted {
+    background: rgba(0, 212, 255, 0.08);
+}
+
+#result_list thead th.sorted a {
+    color: var(--neon);
+}
+
+#result_list tbody tr {
+    transition: var(--transition);
+}
+
+#result_list tbody tr:hover {
+    background: rgba(0, 212, 255, 0.06);
+}
+
+#result_list tbody td {
+    padding: 11px 14px;
+    font-size: 0.875rem;
+    color: var(--white-dim);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    vertical-align: middle;
+}
+
+#result_list tbody th {
+    padding: 11px 14px;
+    font-size: 0.875rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    vertical-align: middle;
+}
+
+#result_list tbody th a {
+    color: var(--neon);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+#result_list tbody th a:hover {
+    color: var(--neon-bright);
+    text-shadow: 0 0 8px var(--neon-glow);
+}
+
+#result_list tbody tr.row1 {
+    background: var(--black-700);
+}
+
+#result_list tbody tr.row2 {
+    background: var(--black-600);
+}
+
+/* ===================== FILTERS SIDEBAR ===================== */
+
+#changelist-filter {
+    background: var(--black-700);
+    border: var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 0;
+    overflow: hidden;
+}
+
+#changelist-filter h2 {
+    background: var(--black-600);
+    color: var(--neon);
+    font-size: 0.73rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    padding: 14px 18px;
+    margin: 0;
+    border-bottom: var(--border);
+}
+
+#changelist-filter h3 {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--white-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 12px 18px 4px;
+    margin: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+#changelist-filter li {
+    list-style: none;
+    margin: 0;
+}
+
+#changelist-filter li a {
+    display: block;
+    padding: 7px 18px;
+    font-size: 0.83rem;
+    color: var(--white-muted);
+    text-decoration: none;
+    transition: var(--transition);
+}
+
+#changelist-filter li a:hover {
+    background: rgba(0, 212, 255, 0.06);
+    color: var(--neon);
+}
+
+#changelist-filter li.selected a {
+    background: rgba(0, 212, 255, 0.1);
+    color: var(--neon);
+    font-weight: 700;
+    border-left: 3px solid var(--neon);
+    padding-left: 15px;
+    text-shadow: 0 0 6px var(--neon-glow);
+}
+
+/* ===================== SEARCH BAR ===================== */
+
+#changelist-search {
+    background: var(--black-700);
+    border: var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+}
+
+#searchbar {
+    border: 2px solid var(--black-300);
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+    font-size: 0.9rem;
+    width: 340px;
+    transition: var(--transition);
+    outline: none;
+    background: var(--black-600);
+    color: var(--white);
+}
+
+#searchbar::placeholder {
+    color: var(--white-muted);
+}
+
+#searchbar:focus {
+    border-color: var(--neon);
+    box-shadow: 0 0 0 3px var(--neon-glow), var(--shadow-neon);
+    background: var(--black-500);
+}
+
+#changelist-search input[type="submit"] {
+    background: var(--neon);
+    color: var(--black-900);
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 10px 22px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: var(--transition);
+    margin-left: 8px;
+}
+
+#changelist-search input[type="submit"]:hover {
+    background: var(--neon-bright);
+    box-shadow: var(--shadow-neon);
+}
+
+/* ===================== BUTTONS ===================== */
+
+input[type="submit"],
+button[type="submit"],
+.submit-row input,
+.button,
+a.button {
+    background: var(--neon);
+    color: var(--black-900);
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 10px 24px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: var(--transition);
+    text-transform: none;
+    letter-spacing: 0.01em;
+}
+
+input[type="submit"]:hover,
+button[type="submit"]:hover,
+.submit-row input:hover,
+.button:hover,
+a.button:hover {
+    background: var(--neon-bright);
+    box-shadow: 0 0 20px var(--neon-glow), var(--shadow);
+    transform: translateY(-1px);
+}
+
+input[type="submit"]:active,
+button[type="submit"]:active {
+    transform: translateY(0);
+}
+
+.submit-row {
+    background: var(--black-700);
+    border: var(--border);
+    border-radius: var(--radius);
+    padding: 16px 20px;
+    box-shadow: var(--shadow-md);
+    overflow: visible;
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+}
+
+.submit-row a.deletelink {
+    background: var(--danger);
+    color: #fff;
+    border-radius: var(--radius-sm);
+    padding: 10px 20px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: var(--transition);
+}
+
+.submit-row a.deletelink:hover {
+    background: #ff1133;
+    box-shadow: 0 0 15px rgba(255, 51, 85, 0.3);
+}
+
+.submit-row input.default {
+    background: var(--neon);
+    color: var(--black-900);
+    box-shadow: none;
+    text-transform: none;
+    font-weight: 800;
+}
+
+.submit-row input.default:hover {
+    background: var(--neon-bright);
+    box-shadow: 0 0 20px var(--neon-glow);
+}
+
+/* Object tools (Add, History buttons) */
+.object-tools a {
+    background: var(--black-400) !important;
+    border: 1px solid var(--black-300) !important;
+    border-radius: var(--radius-sm) !important;
+    font-size: 0.8rem !important;
+    padding: 8px 16px !important;
+    font-weight: 600 !important;
+    color: var(--white-dim) !important;
+    transition: var(--transition) !important;
+}
+
+.object-tools a:hover {
+    background: var(--black-300) !important;
+    color: var(--neon) !important;
+    border-color: rgba(0, 212, 255, 0.2) !important;
+}
+
+.object-tools a.addlink {
+    background: rgba(0, 255, 136, 0.15) !important;
+    color: var(--success) !important;
+    border-color: rgba(0, 255, 136, 0.3) !important;
+}
+
+.object-tools a.addlink:hover {
+    background: rgba(0, 255, 136, 0.25) !important;
+    box-shadow: 0 0 12px rgba(0, 255, 136, 0.2) !important;
+}
+
+/* ===================== FORMS ===================== */
+
+.form-row {
+    padding: 12px 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.form-row:last-child {
+    border-bottom: none;
+}
+
+.form-row label {
+    font-weight: 600;
+    color: var(--white);
+    font-size: 0.85rem;
+}
+
+.form-row .help {
+    font-size: 0.78rem;
+    color: var(--white-muted);
+}
+
+input[type="text"],
+input[type="password"],
+input[type="email"],
+input[type="url"],
+input[type="number"],
+input[type="tel"],
+textarea,
+select {
+    border: 2px solid var(--black-300);
+    border-radius: var(--radius-sm);
+    padding: 9px 12px;
+    font-size: 0.9rem;
+    transition: var(--transition);
+    background: var(--black-600);
+    color: var(--white);
+    outline: none;
+    font-family: inherit;
+}
+
+input[type="text"]:focus,
+input[type="password"]:focus,
+input[type="email"]:focus,
+input[type="url"]:focus,
+input[type="number"]:focus,
+input[type="tel"]:focus,
+textarea:focus,
+select:focus {
+    border-color: var(--neon);
+    box-shadow: 0 0 0 3px var(--neon-glow);
+    background: var(--black-500);
+}
+
+select {
+    cursor: pointer;
+}
+
+select option {
+    background: var(--black-600);
+    color: var(--white);
+}
+
+/* ===================== FIELDSETS ===================== */
+
+fieldset {
+    background: var(--black-700);
+    border: var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    margin-bottom: 16px;
+    overflow: hidden;
+}
+
+fieldset h2 {
+    background: var(--black-600);
+    color: var(--neon);
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 13px 18px;
+    margin: 0;
+    border-bottom: var(--border);
+}
+
+fieldset.collapse h2 {
+    cursor: pointer;
+}
+
+/* ===================== MESSAGES / ALERTS ===================== */
+
+.messagelist {
+    padding: 0 28px;
+    margin: 16px 0 0;
+}
+
+.messagelist li {
+    border-radius: var(--radius-sm);
+    padding: 13px 20px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.messagelist li.success {
+    background: var(--success-bg);
+    color: var(--success);
+    border: 1px solid rgba(0, 255, 136, 0.2);
+    border-left: 4px solid var(--success);
+    text-shadow: 0 0 8px rgba(0, 255, 136, 0.2);
+}
+
+.messagelist li.warning {
+    background: var(--warning-bg);
+    color: var(--warning);
+    border: 1px solid rgba(255, 170, 0, 0.2);
+    border-left: 4px solid var(--warning);
+}
+
+.messagelist li.error {
+    background: var(--danger-bg);
+    color: var(--danger);
+    border: 1px solid rgba(255, 51, 85, 0.2);
+    border-left: 4px solid var(--danger);
+}
+
+.messagelist li.info {
+    background: rgba(0, 212, 255, 0.08);
+    color: var(--neon);
+    border: 1px solid rgba(0, 212, 255, 0.2);
+    border-left: 4px solid var(--neon);
+}
+
+/* ===================== PAGINATION ===================== */
+
+.paginator {
+    background: var(--black-700);
+    border: var(--border);
+    border-radius: var(--radius);
+    padding: 12px 18px;
+    margin-top: 16px;
+    font-size: 0.85rem;
+    color: var(--white-muted);
+}
+
+.paginator a:link,
+.paginator a:visited {
+    color: var(--neon);
+    font-weight: 600;
+    text-decoration: none;
+    padding: 4px 12px;
+    border-radius: 4px;
+    transition: var(--transition);
+}
+
+.paginator a:hover {
+    background: rgba(0, 212, 255, 0.1);
+    color: var(--neon-bright);
+    text-shadow: 0 0 6px var(--neon-glow);
+}
+
+/* ===================== INLINE GROUPS ===================== */
+
+.inline-group {
+    margin-top: 20px;
+}
+
+.inline-group h2 {
+    background: var(--black-600);
+    border-radius: var(--radius) var(--radius) 0 0;
+    border: var(--border);
+    border-bottom: none;
+}
+
+.inline-related {
+    border: var(--border);
+    border-radius: 0 0 var(--radius) var(--radius);
+    background: var(--black-700);
+}
+
+/* ===================== LINKS ===================== */
+
+a:link,
+a:visited {
+    color: var(--neon);
+    transition: var(--transition);
+}
+
+a:hover {
+    color: var(--neon-bright);
+    text-shadow: 0 0 6px var(--neon-glow);
+}
+
+/* ===================== ACTION BAR ===================== */
+
+.actions {
+    background: var(--black-700);
+    border: var(--border);
+    border-radius: var(--radius);
+    padding: 14px 18px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+}
+
+.actions select {
+    min-width: 220px;
+}
+
+.actions label {
+    font-size: 0.85rem;
+    color: var(--white-muted);
+    font-weight: 500;
+}
+
+.actions .button {
+    padding: 8px 20px;
+    font-size: 0.82rem;
+}
+
+/* ===================== CHECKBOXES ===================== */
+
+input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--neon);
+    cursor: pointer;
+    border-radius: 4px;
+}
+
+/* ===================== CALENDAR & TIME WIDGETS ===================== */
+
+.calendarbox,
+.clockbox {
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+    border: var(--border-bright);
+    overflow: hidden;
+    background: var(--black-700);
+}
+
+.calendar caption {
+    background: var(--black-600);
+    color: var(--neon);
+    font-weight: 700;
+    padding: 12px;
+    border-bottom: var(--border);
+}
+
+.calendar td {
+    color: var(--white-dim);
+}
+
+.calendar td a {
+    color: var(--white);
+    border-radius: 50%;
+    transition: var(--transition);
+}
+
+.calendar td a:hover {
+    background: var(--neon);
+    color: var(--black-900);
+}
+
+.calendar td.today a {
+    background: rgba(0, 212, 255, 0.15);
+    color: var(--neon);
+    font-weight: 700;
+}
+
+.calendar th {
+    color: var(--white-muted);
+}
+
+/* ===================== DELETE CONFIRMATION ===================== */
+
+.delete-confirmation {
+    background: var(--black-700);
+    border: 1px solid rgba(255, 51, 85, 0.2);
+    border-radius: var(--radius);
+    padding: 24px;
+    box-shadow: var(--shadow);
+    color: var(--white);
+}
+
+/* ===================== LOGIN PAGE ===================== */
+
+body.login {
+    background: var(--black-900);
+    background-image:
+        radial-gradient(ellipse at 20% 50%, rgba(0, 212, 255, 0.08) 0%, transparent 50%),
+        radial-gradient(ellipse at 80% 50%, rgba(0, 212, 255, 0.05) 0%, transparent 50%);
+}
+
+body.login #container {
+    max-width: 440px;
+    margin: 80px auto;
+}
+
+body.login #header {
+    background: transparent;
+    box-shadow: none;
+    text-align: center;
+    padding: 24px;
+    border: none;
+}
+
+body.login #header h1 {
+    font-size: 2.2rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+}
+
+body.login #header h1 a {
+    color: var(--neon);
+    text-shadow: 0 0 30px rgba(0, 212, 255, 0.5), 0 0 60px rgba(0, 212, 255, 0.2);
+}
+
+body.login #content-main {
+    background: var(--black-700);
+    border: var(--border-bright);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg), var(--shadow-neon);
+    padding: 36px;
+}
+
+body.login #content-main h1 {
+    font-size: 1.15rem;
+    text-align: center;
+    color: var(--white);
+    margin-bottom: 28px;
+    font-weight: 600;
+}
+
+body.login .form-row {
+    padding: 8px 0;
+    border-bottom: none;
+}
+
+body.login .form-row label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 600;
+    color: var(--white-muted);
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+body.login input[type="text"],
+body.login input[type="password"] {
+    width: 100%;
+    padding: 13px 16px;
+    font-size: 0.95rem;
+    box-sizing: border-box;
+    background: var(--black-600);
+    border: 2px solid var(--black-300);
+    color: var(--white);
+}
+
+body.login input[type="text"]:focus,
+body.login input[type="password"]:focus {
+    border-color: var(--neon);
+    box-shadow: 0 0 0 3px var(--neon-glow), var(--shadow-neon);
+}
+
+body.login input[type="submit"] {
+    width: 100%;
+    padding: 14px;
+    font-size: 1rem;
+    font-weight: 800;
+    margin-top: 12px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background: var(--neon);
+    color: var(--black-900);
+}
+
+body.login input[type="submit"]:hover {
+    background: var(--neon-bright);
+    box-shadow: 0 0 25px var(--neon-glow-strong), 0 0 50px var(--neon-glow);
+}
+
+body.login .password-reset-link {
+    text-align: center;
+    margin-top: 18px;
+}
+
+body.login .password-reset-link a {
+    color: var(--neon-dim);
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+body.login .password-reset-link a:hover {
+    color: var(--neon);
+}
+
+/* ===================== RESPONSIVE TWEAKS ===================== */
+
+@media (max-width: 1024px) {
+    #container {
+        padding: 0 12px;
+    }
+
+    #searchbar {
+        width: 100%;
+    }
+
+    #changelist-filter {
+        margin-bottom: 16px;
+    }
+}
+
+/* ===================== SCROLLBAR ===================== */
+
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: var(--black-800);
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--black-400);
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--neon-dim);
+}
+
+/* ===================== SELECTION ===================== */
+
+::selection {
+    background: rgba(0, 212, 255, 0.3);
+    color: var(--white);
+}
+
+/* ===================== BOOLEAN ICONS ===================== */
+
+img[src*="icon-yes"],
+img[alt="True"] {
+    filter: hue-rotate(120deg) saturate(2) brightness(1.5);
+}
+
+img[src*="icon-no"],
+img[alt="False"] {
+    filter: hue-rotate(-10deg) saturate(2) brightness(1.3);
+}
+
+/* ===================== RELATED WIDGET WRAPPER ===================== */
+
+.related-widget-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.related-widget-wrapper select {
+    flex: 1;
+}
+
+.related-widget-wrapper .related-lookup,
+.related-widget-wrapper .change-related,
+.related-widget-wrapper .add-related,
+.related-widget-wrapper .delete-related {
+    opacity: 0.5;
+    transition: var(--transition);
+    filter: brightness(2);
+}
+
+.related-widget-wrapper .related-lookup:hover,
+.related-widget-wrapper .change-related:hover,
+.related-widget-wrapper .add-related:hover,
+.related-widget-wrapper .delete-related:hover {
+    opacity: 1;
+}
+
+/* ===================== HELP TEXT ===================== */
+
+.help,
+.help-text,
+p.help {
+    font-size: 0.78rem;
+    color: var(--white-muted);
+    font-style: normal;
+    margin-top: 4px;
+}
+
+/* ===================== ERRORS ===================== */
+
+.errorlist li {
+    background: var(--danger-bg);
+    color: var(--danger);
+    border-radius: var(--radius-sm);
+    padding: 9px 14px;
+    font-size: 0.85rem;
+    margin-bottom: 6px;
+    border-left: 3px solid var(--danger);
+}
+
+ul.errorlist {
+    margin: 0;
+    padding: 0;
+}
+
+.errornote {
+    background: var(--danger-bg);
+    color: var(--danger);
+    border: 1px solid rgba(255, 51, 85, 0.3);
+    border-radius: var(--radius-sm);
+    padding: 14px 20px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    margin-bottom: 16px;
+}
+
+/* ===================== TABULAR INLINE ===================== */
+
+.tabular fieldset.module {
+    border: none;
+    box-shadow: none;
+}
+
+.tabular .module table {
+    border-collapse: collapse;
+}
+
+.tabular .module thead th {
+    background: var(--black-600);
+    font-size: 0.73rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--neon-dim);
+    padding: 11px 12px;
+    border-bottom: 1px solid rgba(0, 212, 255, 0.15);
+}
+
+.tabular .module tbody td {
+    padding: 9px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    color: var(--white-dim);
+}
+
+/* ===================== STACKED INLINE ===================== */
+
+.inline-related h3 {
+    background: var(--black-600);
+    padding: 11px 18px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--white-dim);
+    border-bottom: var(--border);
+}
+
+/* ===================== FOOTER ===================== */
+
+#footer {
+    padding: 20px 28px;
+    font-size: 0.78rem;
+    color: var(--white-muted);
+    text-align: center;
+    border-top: var(--border);
+    background: var(--black-800);
+}
+
+/* ===================== DATE HIERARCHY ===================== */
+
+.xfull .dthead,
+.xfull .dthist {
+    padding: 8px 18px;
+    color: var(--white-dim);
+}
+
+/* ===================== TOOLTIPS ===================== */
+
+[title] {
+    position: relative;
+}
+
+/* ===================== ADMIN CHANGE FORM TABS ===================== */
+
+.change-form ul.object-tools li {
+    display: inline-block;
+}
+
+/* ===================== MISC OVERRIDES ===================== */
+
+p, li, td, th, label, span {
+    color: inherit;
+}
+
+#changelist #toolbar {
+    background: transparent;
+    border: none;
+}
+
+.viewlink, .addlink, .changelink {
+    color: var(--neon) !important;
+}
+
+#changelist-filter ul {
+    padding: 0;
+    margin: 0;
+}
+
+.selector .selector-available h2,
+.selector .selector-chosen h2 {
+    background: var(--black-600);
+    color: var(--neon);
+}
+
+.selector select {
+    background: var(--black-700);
+    color: var(--white);
+    border: var(--border);
+}
+
+.selector-chooser li a {
+    background: var(--black-400);
+}
+
+.selector-chooser li a:hover {
+    background: rgba(0, 212, 255, 0.15);
+}

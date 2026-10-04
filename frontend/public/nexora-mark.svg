@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-labelledby="title">
+  <title id="title">Nexora CRM</title>
+  <rect width="48" height="48" rx="14" fill="#10163a"/>
+  <path d="M14.5 33.5V14.5L33.5 33.5V14.5" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="14.5" cy="14.5" r="3.4" fill="#6577ff"/>
+  <circle cx="33.5" cy="14.5" r="3.4" fill="#1fd6c2"/>
+  <circle cx="33.5" cy="33.5" r="3.4" fill="#6577ff"/>
+</svg>

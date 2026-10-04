@@ -1,0 +1,24 @@
+{% extends "admin/base.html" %}
+{% load static %}
+
+{% block title %}{{ title }} | Nexora CRM{% endblock %}
+
+{% block branding %}
+<h1 id="site-name">
+    <a href="{% url 'admin:index' %}">Nexora CRM</a>
+</h1>
+{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="{% static 'admin/css/custom.css' %}">
+{% endblock %}
+
+{% block welcome-msg %}
+    {% if user.get_full_name %}
+        Welcome, <strong>{{ user.get_full_name }}</strong>
+    {% else %}
+        Welcome, <strong>{{ user.get_username }}</strong>
+    {% endif %}
+{% endblock %}
