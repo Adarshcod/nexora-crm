@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
+from core.models import Organization, Plan
 
 
 User = get_user_model()
@@ -7,17 +8,23 @@ User = get_user_model()
 
 class UserManagementTests(APITestCase):
     def setUp(self):
+        plan = Plan.objects.create(slug="user-tests", name="User tests")
+        self.organization = Organization.objects.create(
+            name="User tests", slug="user-tests", plan=plan, status="active"
+        )
         self.superadmin = User.objects.create_user(
             username="root-admin",
             email="root@example.com",
             password="test-password-123",
             role=User.Role.SUPERADMIN,
+            organization=self.organization,
         )
         self.admin = User.objects.create_user(
             username="operator",
             email="operator@example.com",
             password="test-password-123",
             role=User.Role.ADMIN,
+            organization=self.organization,
         )
 
     def test_superadmin_api_always_creates_admin(self):
@@ -48,6 +55,7 @@ class UserManagementTests(APITestCase):
             email="second-root@example.com",
             password="test-password-123",
             role=User.Role.SUPERADMIN,
+            organization=self.organization,
         )
         self.client.force_authenticate(self.superadmin)
         response = self.client.delete(f"/api/users/{second_root.id}/")

@@ -1,45 +1,84 @@
 # Nexora CRM
 
-Nexora is a self-hosted CRM for lead capture, qualification, assignment,
-follow-ups, imports, reporting, and administrator-controlled Meta messaging.
-It is a new repository with no source remotes, company secrets, local data, or
-automation microservice copied from the reference system.
+Nexora CRM is a multi-company CRM SaaS product for lead operations, consent-aware messaging, website capture, administrator workflows, billing, data governance, and white-label workspaces. It is an independent repository with no source remote or company credentials.
+
+## Included product areas
+
+- Strict tenant ownership at the database and API layers
+- Superadmin-owned workspaces and administrator accounts; no counsellor role
+- Leads, assignments, reminders, notes, activities, custom fields, imports, dashboards, and exports
+- Meta WhatsApp Cloud API connection, frontend template management, campaigns, inbound messages, delivery webhooks, and event-driven automations
+- HMAC-signed website lead capture with replay protection, host allowlists, payload limits, and deduplication
+- Stripe subscription checkout, billing portal, signed webhooks, plans, and usage limits
+- Customer onboarding, legal-version acceptance evidence, password reset, and Resend transactional email
+- Audit logs, logical tenant exports, automatic/manual backups, checksum-verified merge restore, and delayed account deletion
+- Configurable email, SMS, telephony, Google Calendar, and Microsoft Calendar provider actions
+- White-label brand settings and responsive installable PWA mobile experience
+- Structured logs, request IDs, readiness checks, optional Sentry reporting, Redis throttling, and JWT refresh-token blacklisting
 
 ## Stack
 
-- Next.js 16 / React 19 / Tailwind CSS 4 / shadcn/ui
+- Next.js 16.3 / React 19 / Tailwind CSS 4 / shadcn/ui
 - Django 4.2 / Django REST Framework / Simple JWT
-- PostgreSQL 16, Redis 7, Celery worker and beat
-- Direct Meta Graph API integration configured through the CRM frontend
+- PostgreSQL 16 / Redis 7 / Celery worker and beat
+- Stripe, Meta Graph API, Resend, Twilio, Google Calendar, Microsoft Graph, Sentry, and S3-compatible storage adapters
 
-## Run locally with Docker
+## Local installation
 
-1. Copy `.env.example` to `.env` and replace `SECRET_KEY` and `DB_PASSWORD`.
-2. Run `docker compose up --build`.
-3. Create the first superadmin:
+1. Copy `.env.example` to `.env`. Values are intentionally blank; the buyer must supply them.
+2. Generate independent secrets. `FIELD_ENCRYPTION_KEY` must be a Fernet key, for example:
 
    ```bash
-   docker compose exec api python manage.py createsuperadmin --email you@example.com --password "a-long-unique-password"
+   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
    ```
 
-4. Open `http://localhost:3000` and sign in.
+3. Set at minimum `SECRET_KEY`, `FIELD_ENCRYPTION_KEY`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `ALLOWED_HOSTS`, `NEXT_PUBLIC_API_URL`, `APP_PUBLIC_URL`, `TERMS_VERSION`, and `PRIVACY_VERSION`.
+4. Start the stack:
 
-Meta credentials are optional for basic CRM use. If enabled, configure the
-variables documented in `.env.example`, expose
-`/api/whatsapp/webhook/` over HTTPS, and use the same verify token in Meta.
+   ```bash
+   docker compose up --build -d
+   ```
 
-## Roles
+5. Use public `/signup` onboarding, or create a self-hosted owner:
 
-- `superadmin`: creates/deactivates admins and has full workspace access.
-- `admin`: manages leads, imports, fields, campaigns, templates, and follow-ups.
+   ```bash
+   docker compose exec api python manage.py createsuperadmin \
+     --email owner@example.com \
+     --password "a-long-unique-password" \
+     --company "Example Company" \
+     --workspace-slug example-company
+   ```
 
-Only these two roles exist. API-based user creation always creates an admin;
-superadmin accounts can only be created through the server command.
+6. Open the frontend URL and configure billing, brand, integrations, and data controls under **Workspace & billing**.
 
-## Production notes
+## Public callback endpoints
 
-Use unique secrets, HTTPS, a reverse proxy, managed backups, external object
-storage for multi-instance deployments, centralized logging, monitoring, and a
-real email/password recovery flow before selling access to customers. The code
-is deployment-ready, but production operations and compliance remain the
-operator's responsibility.
+- Meta webhook: `POST /api/whatsapp/webhook/<workspace_slug>/`
+- Website capture: `POST /api/integrations/website-leads/<workspace_slug>/`
+- Stripe webhook: `POST /api/webhooks/stripe/`
+- Health: `GET /health/`
+- Dependency readiness: `GET /health/ready/`
+
+Public callbacks require their provider signatures. Workspace slugs route events; secrets remain encrypted and are never returned by the API.
+
+## Verification
+
+```bash
+cd backend
+python manage.py check --deploy
+python manage.py makemigrations --check --dry-run
+python manage.py test
+
+cd ../frontend
+npm run lint
+npm run build
+npm audit --omit=dev
+
+docker compose config --quiet
+```
+
+See [Production checklist](docs/PRODUCTION_CHECKLIST.md), [integration API](docs/INTEGRATIONS.md), and [audit report](docs/AUDIT_REPORT.md).
+
+## Honest launch boundary
+
+The repository is production-oriented, but code alone cannot make a sellable service legally or operationally complete. Before taking paying customers, the operator must complete real-domain TLS/DNS, Stripe and Meta approval, verified sending identities and OAuth apps, S3-compatible off-site storage, database snapshots, restore drills, alert destinations, incident response, legal review, a DPA/subprocessor list, jurisdiction-specific privacy/telemarketing analysis, and a real-device/browser acceptance test. The included mobile deliverable is a PWA, not an App Store/Play Store native binary.

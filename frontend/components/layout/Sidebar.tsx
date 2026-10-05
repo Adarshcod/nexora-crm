@@ -2,9 +2,9 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { DatabaseZap, LayoutDashboard, LogOut, Megaphone, Settings, ShieldCheck, Upload, Users } from "lucide-react"
+import { Building2, DatabaseZap, LayoutDashboard, LogOut, Megaphone, Settings, ShieldCheck, Upload, Users } from "lucide-react"
 
-import { NexoraLogo } from "@/components/brand/nexora-logo"
+import { WorkspaceIdentity } from "@/components/brand/WorkspaceBrand"
 import NotificationBell from "@/components/layout/NotificationBell"
 import { cn } from "@/lib/utils"
 import { useAuthStore } from "@/lib/store/auth"
@@ -31,7 +31,7 @@ export default function Sidebar() {
   return (
     <aside className="hidden w-[272px] shrink-0 flex-col border-r border-white/10 bg-[#10142f] lg:flex">
       <div className="px-6 pb-5 pt-6">
-        <NexoraLogo inverted />
+        <WorkspaceIdentity inverted />
         <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.055] p-4">
           <div className="flex items-center gap-2 text-xs font-medium text-indigo-200">
             <DatabaseZap className="h-3.5 w-3.5 text-cyan-300" />
@@ -52,10 +52,16 @@ export default function Sidebar() {
 
         <p className="mb-2 mt-7 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">Administration</p>
         {user?.role === "superadmin" && (
-          <Link href="/users" className={linkClass("/users")}>
-            <ShieldCheck className="h-[18px] w-[18px]" />
-            Admin access
-          </Link>
+          <>
+            <Link href="/users" className={linkClass("/users")}>
+              <ShieldCheck className="h-[18px] w-[18px]" />
+              Admin access
+            </Link>
+            <Link href="/settings/workspace" className={linkClass("/settings/workspace")}>
+              <Building2 className="h-[18px] w-[18px]" />
+              Workspace & billing
+            </Link>
+          </>
         )}
         <Link href="/settings/custom-fields" className={linkClass("/settings/custom-fields")}>
           <Settings className="h-[18px] w-[18px]" />

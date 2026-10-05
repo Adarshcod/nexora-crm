@@ -17,3 +17,6 @@ Pillow==10.3.0
 django-celery-beat==2.6.0
 pywebpush==2.0.1
 py-vapid==1.9.2
+cryptography==50.0.2
+stripe==14.4.1
+sentry-sdk==2.42.0

@@ -1,6 +1,5 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -137,4 +136,15 @@
   .surface-panel {
     @apply border border-white/70 bg-white/85 shadow-[0_18px_55px_-35px_rgba(30,41,99,0.42)] backdrop-blur-xl;
   }
+}
+
+.prose-legal h2 {
+  margin-top: 2rem;
+  color: #111827;
+  font-size: 1.125rem;
+  font-weight: 750;
+}
+
+.prose-legal p {
+  margin-top: 0.75rem;
 }

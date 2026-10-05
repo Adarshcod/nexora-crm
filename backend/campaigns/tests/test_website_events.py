@@ -6,20 +6,37 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import override_settings
+from cryptography.fernet import Fernet
 from rest_framework.test import APITestCase
 
 from campaigns.models import WebsiteLeadEvent
+from core.crypto import encrypt_dict
+from core.models import IntegrationConnection, Organization, Plan
 from leads.models import Activity, Lead
 
 User = get_user_model()
+TEST_ENCRYPTION_KEY = Fernet.generate_key().decode()
 
 
 @override_settings(
-    WEBSITE_EVENTS_SHARED_SECRET="test-secret-that-is-not-for-production",
-    WEBSITE_EVENT_ALLOWED_HOSTS=["example.com"],
+    FIELD_ENCRYPTION_KEY=TEST_ENCRYPTION_KEY,
 )
 class WebsiteEventIngestTests(APITestCase):
-    url = "/api/integrations/website-leads/"
+    def setUp(self):
+        plan = Plan.objects.create(slug="website-test", name="Website test")
+        self.organization = Organization.objects.create(
+            name="Website tests", slug="website-tests", plan=plan, status="active"
+        )
+        IntegrationConnection.objects.create(
+            organization=self.organization,
+            provider=IntegrationConnection.Provider.WEBSITE_LEADS,
+            is_enabled=True,
+            configuration={"allowed_hosts": ["example.com"]},
+            encrypted_secrets=encrypt_dict(
+                {"shared_secret": "test-secret-that-is-not-for-production"}
+            ),
+        )
+        self.url = f"/api/integrations/website-leads/{self.organization.slug}/"
 
     def signed_headers(self, body, event_id="event-test-0001", timestamp=None):
         timestamp = str(timestamp or int(time.time()))
@@ -109,6 +126,7 @@ class WebsiteEventIngestTests(APITestCase):
     @patch("campaigns.tasks.send_website_event_alert.delay")
     def test_website_activity_does_not_overwrite_original_source(self, mocked_delay):
         lead = Lead.objects.create(
+            organization=self.organization,
             name="Existing manual lead",
             phone="+919876543210",
             source=Lead.Source.MANUAL,
@@ -146,11 +164,14 @@ class WebsiteEventIngestTests(APITestCase):
             email="website-admin@example.com",
             password="test-password",
             role="admin",
+            organization=self.organization,
         )
         lead = Lead.objects.create(
+            organization=self.organization,
             name="Action lead", phone="+919999999999", source=Lead.Source.WEBSITE
         )
         event = WebsiteLeadEvent.objects.create(
+            organization=self.organization,
             event_id="event-action-0001",
             event_type=WebsiteLeadEvent.EventType.COURSE_ENQUIRY,
             lead=lead,

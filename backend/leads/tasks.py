@@ -159,7 +159,9 @@ def process_import(import_id):
         }
         custom_field_columns = {
             field: normalised_columns.get(normalise_column_name(field.label))
-            for field in CustomField.objects.filter(is_active=True)
+            for field in CustomField.objects.filter(
+                organization=data_import.organization, is_active=True
+            )
         }
 
         if "phone" not in col_map:
@@ -229,6 +231,7 @@ def process_import(import_id):
 
             try:
                 lead, created = Lead.objects.get_or_create(
+                    organization=data_import.organization,
                     phone=phone,
                     defaults=defaults,
                 )

@@ -17,11 +17,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.permissions import IsAdminOrAbove
+from core.usage import enforce_limit, enforce_storage_limit
 from leads.models import Lead
 
 from .models import (
     Campaign,
     MessageLog,
+    WAAutomationRule,
+    WAAutomationRun,
     WATemplate,
     WhatsAppInboundMessage,
     WhatsAppIntegration,
@@ -32,6 +35,8 @@ from .serializers import (
     CampaignDetailSerializer,
     CampaignSerializer,
     MessageLogSerializer,
+    WAAutomationRuleSerializer,
+    WAAutomationRunSerializer,
     WATemplateSerializer,
     WhatsAppInboundMessageSerializer,
     WhatsAppIntegrationSerializer,
@@ -48,8 +53,8 @@ AUDIENCE_FILTERS = {"status", "city", "course", "contact_status", "assigned_to"}
 META_TEMPLATE_STATUSES = {choice for choice, _ in WATemplate.Status.choices}
 
 
-def eligible_leads(filters):
-    queryset = Lead.objects.filter(whatsapp_opt_in=True)
+def eligible_leads(filters, organization):
+    queryset = Lead.objects.filter(organization=organization, whatsapp_opt_in=True)
     for key, value in (filters or {}).items():
         if key in AUDIENCE_FILTERS and value not in (None, "", "all"):
             queryset = queryset.filter(**{key: value})
@@ -84,13 +89,16 @@ def _json_form_value(data, key, fallback):
 
 
 class WATemplateViewSet(viewsets.ModelViewSet):
-    queryset = WATemplate.objects.all()
     serializer_class = WATemplateSerializer
     permission_classes = [IsAdminOrAbove]
     filter_backends = [DjangoFilterBackend]
     filterset_fields = ["is_active", "status", "category", "language"]
 
+    def get_queryset(self):
+        return WATemplate.objects.filter(organization=self.request.user.organization)
+
     def create(self, request, *args, **kwargs):
+        integration = WhatsAppIntegration.load(request.user.organization)
         input_data = request.data.copy()
         input_data["variables"] = _json_form_value(request.data, "variables", [])
         input_data["variable_examples"] = _json_form_value(
@@ -116,6 +124,7 @@ class WATemplateViewSet(viewsets.ModelViewSet):
                     sample.file,
                     filename=sample.name,
                     content_type=canonical_content_type(sample.name, header_type),
+                    integration=integration,
                 )
                 header_handle = str(uploaded.get("handle") or "")
                 if not header_handle:
@@ -139,6 +148,7 @@ class WATemplateViewSet(viewsets.ModelViewSet):
                     "footer_text": data.get("footer_text", ""),
                     "variable_examples": data.get("variable_examples", []),
                 },
+                integration=integration,
             )
         except WhatsAppServiceError as exc:
             return Response(
@@ -147,6 +157,7 @@ class WATemplateViewSet(viewsets.ModelViewSet):
             )
 
         template = serializer.save(
+            organization=request.user.organization,
             created_by=request.user,
             meta_template_id=str(meta.get("id", "")),
             status=str(meta.get("status", WATemplate.Status.PENDING)).upper(),
@@ -168,8 +179,11 @@ class WATemplateViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["post"], url_path="sync")
     def sync_templates(self, request):
+        integration = WhatsAppIntegration.load(request.user.organization)
         try:
-            remote = wa_request("GET", "/templates/").get("results", [])
+            remote = wa_request(
+                "GET", "/templates/", integration=integration
+            ).get("results", [])
         except WhatsAppServiceError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
 
@@ -184,10 +198,11 @@ class WATemplateViewSet(viewsets.ModelViewSet):
             ).upper()
             if template_category not in WATemplate.Category.values:
                 template_category = WATemplate.Category.MARKETING
-            existing = WATemplate.objects.filter(name=item.get("name", "")).first()
+            existing = WATemplate.objects.filter(organization=request.user.organization, name=item.get("name", "")).first()
             variables = existing.variables if existing else []
             examples = existing.variable_examples if existing else []
             WATemplate.objects.update_or_create(
+                organization=request.user.organization,
                 name=item.get("name", ""),
                 defaults={
                     "display_name": (existing.display_name if existing else item.get("name", "").replace("_", " ").title()),
@@ -209,7 +224,6 @@ class WATemplateViewSet(viewsets.ModelViewSet):
 
 
 class CampaignViewSet(viewsets.ModelViewSet):
-    queryset = Campaign.objects.select_related("template").prefetch_related("leads")
     permission_classes = [IsAdminOrAbove]
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_fields = ["status", "campaign_type"]
@@ -220,7 +234,15 @@ class CampaignViewSet(viewsets.ModelViewSet):
     def get_serializer_class(self):
         return CampaignDetailSerializer if self.action == "retrieve" else CampaignSerializer
 
+    def get_queryset(self):
+        return Campaign.objects.filter(
+            organization=self.request.user.organization
+        ).select_related("template").prefetch_related("leads")
+
     def create(self, request, *args, **kwargs):
+        upload = request.FILES.get("media_file")
+        if upload:
+            enforce_storage_limit(request.user.organization, upload.size)
         input_data = request.data.copy()
         input_data["audience_filters"] = _json_form_value(
             request.data, "audience_filters", {}
@@ -228,9 +250,13 @@ class CampaignViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data=input_data)
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
-            campaign = serializer.save(created_by=request.user)
+            campaign = serializer.save(
+                created_by=request.user, organization=request.user.organization
+            )
             if not request.data.get("leads"):
-                campaign.leads.set(eligible_leads(campaign.audience_filters))
+                campaign.leads.set(
+                    eligible_leads(campaign.audience_filters, request.user.organization)
+                )
             if campaign.leads.count() == 0:
                 transaction.set_rollback(True)
                 return Response(
@@ -241,13 +267,15 @@ class CampaignViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["post"], url_path="audience-preview")
     def audience_preview(self, request):
-        queryset = eligible_leads(request.data.get("filters", {}))
+        queryset = eligible_leads(
+            request.data.get("filters", {}), request.user.organization
+        )
         return Response({"eligible_leads": queryset.count()})
 
     @action(detail=True, methods=["post"], url_path="dispatch")
     def send_campaign(self, request, pk=None):
         campaign = self.get_object()
-        integration = WhatsAppIntegration.load()
+        integration = WhatsAppIntegration.load(request.user.organization)
         if not integration.is_enabled:
             return Response(
                 {"detail": "WhatsApp sending is disabled in Integration Settings."},
@@ -260,10 +288,12 @@ class CampaignViewSet(viewsets.ModelViewSet):
 
         recipient_count = campaign.leads.filter(whatsapp_opt_in=True).count()
         used_today = MessageLog.objects.filter(
-            created_at__date=timezone.localdate()
+            organization=request.user.organization,
+            created_at__date=timezone.localdate(),
         ).count()
         if recipient_count == 0:
             return Response({"detail": "Campaign has no opted-in recipients."}, status=400)
+        enforce_limit(request.user.organization, "monthly_messages", recipient_count)
         if used_today + recipient_count > integration.daily_limit:
             return Response(
                 {
@@ -306,11 +336,13 @@ class WhatsAppIntegrationView(APIView):
     permission_classes = [IsAdminOrAbove]
 
     def get(self, request):
-        integration = WhatsAppIntegration.load()
+        integration = WhatsAppIntegration.load(request.user.organization)
         used_today = MessageLog.objects.filter(
+            organization=request.user.organization,
             created_at__date=timezone.localdate()
         ).exclude(status=MessageLog.Status.FAILED).count()
         inbound_today = WhatsAppInboundMessage.objects.filter(
+            organization=request.user.organization,
             received_at__date=timezone.localdate()
         ).count()
         return Response(
@@ -319,12 +351,12 @@ class WhatsAppIntegrationView(APIView):
                 "used_today": used_today,
                 "remaining_today": max(integration.daily_limit - used_today, 0),
                 "inbound_today": inbound_today,
-                "provider": readiness(),
+                "provider": readiness(integration),
             }
         )
 
     def patch(self, request):
-        integration = WhatsAppIntegration.load()
+        integration = WhatsAppIntegration.load(request.user.organization)
         serializer = WhatsAppIntegrationSerializer(integration, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save(updated_by=request.user)
@@ -336,10 +368,19 @@ class WhatsAppConnectionView(APIView):
 
     def post(self, request):
         operation = request.data.get("operation", "test")
+        if operation not in {"test", "subscribe"}:
+            return Response(
+                {"operation": ["Choose either test or subscribe."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         path = "/templates/subscribe" if operation == "subscribe" else "/templates/connection"
         method = "POST" if operation == "subscribe" else "GET"
         try:
-            result = wa_request(method, path)
+            result = wa_request(
+                method,
+                path,
+                integration=WhatsAppIntegration.load(request.user.organization),
+            )
         except WhatsAppServiceError as exc:
             return Response(
                 {"connected": False, "detail": str(exc), "provider_code": exc.code},
@@ -349,40 +390,72 @@ class WhatsAppConnectionView(APIView):
 
 
 class WhatsAppInboundViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = WhatsAppInboundMessage.objects.all()
     serializer_class = WhatsAppInboundMessageSerializer
     permission_classes = [IsAdminOrAbove]
     filter_backends = [SearchFilter]
     search_fields = ["phone", "contact_name", "text"]
+
+    def get_queryset(self):
+        return WhatsAppInboundMessage.objects.filter(
+            organization=self.request.user.organization
+        )
 
 
 class WhatsAppWebhookView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
 
-    def get(self, request):
+    def get(self, request, workspace_slug=None):
+        from core.crypto import decrypt_dict
+        from core.models import Organization
+
+        organization = Organization.objects.filter(slug=workspace_slug).first()
+        integration = WhatsAppIntegration.objects.filter(
+            organization=organization
+        ).first()
+        credentials = decrypt_dict(integration.encrypted_credentials) if integration and integration.encrypted_credentials else {}
         if (
             request.query_params.get("hub.mode") == "subscribe"
             and request.query_params.get("hub.verify_token")
             and hmac.compare_digest(
                 request.query_params["hub.verify_token"],
-                settings.META_WEBHOOK_VERIFY_TOKEN,
+                credentials.get("webhook_verify_token", ""),
             )
         ):
             return HttpResponse(request.query_params.get("hub.challenge", ""), content_type="text/plain")
         return Response({"detail": "Webhook verification failed."}, status=status.HTTP_403_FORBIDDEN)
 
-    def post(self, request):
+    def post(self, request, workspace_slug=None):
+        from core.crypto import decrypt_dict
+        from core.models import Organization
+
+        organization = Organization.objects.filter(slug=workspace_slug).first()
+        if not organization:
+            return Response({"detail": "Unknown workspace."}, status=404)
+        integration = WhatsAppIntegration.objects.filter(organization=organization).first()
+        credentials = decrypt_dict(integration.encrypted_credentials) if integration and integration.encrypted_credentials else {}
         raw = request.body
         signature = request.headers.get("X-Hub-Signature-256", "")
         expected = "sha256=" + hmac.new(
-            settings.META_APP_SECRET.encode(), raw, hashlib.sha256
+            credentials.get("app_secret", "").encode(), raw, hashlib.sha256
         ).hexdigest()
-        if not settings.META_APP_SECRET or not hmac.compare_digest(signature, expected):
+        if not credentials.get("app_secret") or not hmac.compare_digest(signature, expected):
             return Response({"detail": "Invalid webhook signature."}, status=status.HTTP_403_FORBIDDEN)
         event_key = hashlib.sha256(raw).hexdigest()
-        payload = json.loads(raw.decode("utf-8"))
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return Response(
+                {"detail": "Webhook body must be valid JSON."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not isinstance(payload, dict):
+            return Response(
+                {"detail": "Webhook body must be a JSON object."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         event, created = WhatsAppWebhookEvent.objects.get_or_create(
+            organization=organization,
             event_key=event_key,
             defaults={"payload": payload},
         )
@@ -390,7 +463,7 @@ class WhatsAppWebhookView(APIView):
             return Response({"status": "duplicate"})
 
         try:
-            self._process_payload(payload)
+            self._process_payload(payload, organization)
             event.processed = True
             event.processed_at = timezone.now()
             event.error = ""
@@ -401,7 +474,7 @@ class WhatsAppWebhookView(APIView):
             raise
         return Response({"status": "processed"})
 
-    def _process_payload(self, payload):
+    def _process_payload(self, payload, organization):
         for entry in payload.get("entry", []):
             for change in entry.get("changes", []):
                 field = change.get("field", "")
@@ -411,23 +484,27 @@ class WhatsAppWebhookView(APIView):
                     template_status = str(value.get("event", value.get("status", ""))).upper()
                     if template_status not in META_TEMPLATE_STATUSES:
                         template_status = WATemplate.Status.DISABLED
-                    WATemplate.objects.filter(meta_template_id=template_id).update(
+                    WATemplate.objects.filter(
+                        organization=organization, meta_template_id=template_id
+                    ).update(
                         status=template_status,
                         rejection_reason=str(value.get("reason") or ""),
                         synced_at=timezone.now(),
                     )
                     continue
-                self._process_statuses(value.get("statuses", []))
-                self._process_messages(value)
+                self._process_statuses(value.get("statuses", []), organization)
+                self._process_messages(value, organization)
 
-    def _process_statuses(self, statuses):
+    def _process_statuses(self, statuses, organization):
         rank = {"queued": 0, "sent": 1, "delivered": 2, "read": 3, "failed": 4}
         for item in statuses:
             message_id = item.get("id")
             new_status = item.get("status")
             if not message_id or new_status not in rank:
                 continue
-            log = MessageLog.objects.filter(wa_message_id=message_id).first()
+            log = MessageLog.objects.filter(
+                organization=organization, wa_message_id=message_id
+            ).first()
             if not log or rank.get(new_status, 0) < rank.get(log.status, 0):
                 continue
             log.status = new_status
@@ -450,7 +527,7 @@ class WhatsAppWebhookView(APIView):
             log.provider_response = item
             log.save()
 
-    def _process_messages(self, value):
+    def _process_messages(self, value, organization):
         contacts = value.get("contacts") or []
         contact_name = ""
         if contacts:
@@ -467,6 +544,7 @@ class WhatsAppWebhookView(APIView):
                     int(item["timestamp"]), tz=datetime_timezone.utc
                 )
             WhatsAppInboundMessage.objects.update_or_create(
+                organization=organization,
                 wa_message_id=message_id,
                 defaults={
                     "phone": item.get("from", ""),
@@ -477,3 +555,85 @@ class WhatsAppWebhookView(APIView):
                     "received_at": received_at,
                 },
             )
+
+
+class WAAutomationRuleViewSet(viewsets.ModelViewSet):
+    serializer_class = WAAutomationRuleSerializer
+    permission_classes = [IsAdminOrAbove]
+    filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
+    filterset_fields = ["trigger", "is_active", "lead_source", "trigger_status"]
+    search_fields = ["name", "template__display_name"]
+    ordering_fields = ["created_at", "updated_at", "name"]
+    ordering = ["-created_at"]
+
+    def get_queryset(self):
+        return WAAutomationRule.objects.filter(
+            organization=self.request.user.organization
+        ).select_related("template").annotate(
+            run_count=Count("runs"),
+            sent_count=Count("runs", filter=Q(runs__status=WAAutomationRun.Status.SENT)),
+            failed_count=Count(
+                "runs", filter=Q(runs__status=WAAutomationRun.Status.FAILED)
+            ),
+        )
+
+    def perform_create(self, serializer):
+        serializer.save(
+            created_by=self.request.user,
+            organization=self.request.user.organization,
+        )
+
+    def destroy(self, request, *args, **kwargs):
+        rule = self.get_object()
+        if rule.runs.exists():
+            rule.is_active = False
+            rule.save(update_fields=["is_active", "updated_at"])
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        return super().destroy(request, *args, **kwargs)
+
+
+class WAAutomationRunViewSet(viewsets.ReadOnlyModelViewSet):
+    serializer_class = WAAutomationRunSerializer
+    permission_classes = [IsAdminOrAbove]
+    filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
+    filterset_fields = ["rule", "lead", "status"]
+    search_fields = ["rule__name", "lead__name", "lead__phone", "event_key"]
+    ordering_fields = ["created_at", "scheduled_for", "completed_at"]
+    ordering = ["-created_at"]
+
+    def get_queryset(self):
+        return WAAutomationRun.objects.filter(
+            organization=self.request.user.organization
+        ).select_related(
+            "rule", "rule__template", "lead", "message_log"
+        )
+
+    @action(detail=True, methods=["post"])
+    def retry(self, request, pk=None):
+        run = self.get_object()
+        if run.status not in {
+            WAAutomationRun.Status.FAILED,
+            WAAutomationRun.Status.SKIPPED,
+        }:
+            return Response(
+                {"detail": "Only failed or skipped runs can be retried."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if run.message_log_id:
+            run.message_log.status = MessageLog.Status.QUEUED
+            run.message_log.error_reason = ""
+            run.message_log.provider_error_code = ""
+            run.message_log.save(
+                update_fields=["status", "error_reason", "provider_error_code"]
+            )
+        run.status = WAAutomationRun.Status.QUEUED
+        run.scheduled_for = timezone.now()
+        run.completed_at = None
+        run.error_reason = ""
+        run.save(
+            update_fields=["status", "scheduled_for", "completed_at", "error_reason"]
+        )
+        from .tasks import send_automation_run
+
+        transaction.on_commit(lambda: send_automation_run.delay(run.id), robust=True)
+        return Response(self.get_serializer(run).data, status=status.HTTP_202_ACCEPTED)

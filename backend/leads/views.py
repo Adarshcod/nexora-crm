@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 
 from accounts.permissions import IsAdminOrAbove
 from campaigns.models import WebsiteLeadEvent
+from core.usage import enforce_limit, enforce_storage_limit
 
 from .models import (
     Activity,
@@ -74,7 +75,7 @@ class LeadViewSet(viewsets.ModelViewSet):
                 WebsiteLeadEvent.ActionStatus.IN_PROGRESS,
             ]
         )
-        qs = Lead.objects.select_related("assigned_to", "created_by").annotate(
+        qs = Lead.objects.filter(organization=self.request.user.organization).select_related("assigned_to", "created_by").annotate(
             last_message_contacted_at=Max("message_logs__sent_at"),
             website_event_count=Count("website_events", distinct=True),
             pending_website_actions=Count(
@@ -103,7 +104,9 @@ class LeadViewSet(viewsets.ModelViewSet):
         return LeadSerializer
 
     def perform_create(self, serializer):
+        enforce_limit(self.request.user.organization, "leads")
         lead = serializer.save(
+            organization=self.request.user.organization,
             created_by=self.request.user,
             source=Lead.Source.MANUAL,
         )
@@ -237,7 +240,7 @@ class LeadViewSet(viewsets.ModelViewSet):
         lead = self.get_object()
 
         if request.method == "GET":
-            vals = CustomFieldValue.objects.filter(lead=lead).select_related("field")
+            vals = CustomFieldValue.objects.filter(lead=lead, field__organization=request.user.organization).select_related("field")
             return Response(CustomFieldValueSerializer(vals, many=True).data)
 
         # PATCH — expects {"values": {"<field_id>": "<value>", ...}}
@@ -245,7 +248,7 @@ class LeadViewSet(viewsets.ModelViewSet):
         results = []
         for field_id_str, value in values_data.items():
             try:
-                field = CustomField.objects.get(id=int(field_id_str), is_active=True)
+                field = CustomField.objects.get(id=int(field_id_str), organization=request.user.organization, is_active=True)
             except (CustomField.DoesNotExist, ValueError):
                 continue
             obj, _ = CustomFieldValue.objects.update_or_create(
@@ -266,10 +269,10 @@ class NoteViewSet(
     permission_classes = [IsAdminOrAbove]
 
     def get_queryset(self):
-        return Note.objects.filter(lead_id=self.kwargs["lead_pk"]).select_related("created_by")
+        return Note.objects.filter(lead_id=self.kwargs["lead_pk"], lead__organization=self.request.user.organization).select_related("created_by")
 
     def perform_create(self, serializer):
-        lead = Lead.objects.get(pk=self.kwargs["lead_pk"])
+        lead = Lead.objects.get(pk=self.kwargs["lead_pk"], organization=self.request.user.organization)
         note = serializer.save(lead=lead, created_by=self.request.user)
         log_activity(
             lead,
@@ -285,12 +288,12 @@ class ReminderViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAdminOrAbove]
 
     def get_queryset(self):
-        return Reminder.objects.filter(lead_id=self.kwargs["lead_pk"]).select_related(
+        return Reminder.objects.filter(lead_id=self.kwargs["lead_pk"], lead__organization=self.request.user.organization).select_related(
             "assigned_to", "created_by"
         )
 
     def perform_create(self, serializer):
-        lead = Lead.objects.get(pk=self.kwargs["lead_pk"])
+        lead = Lead.objects.get(pk=self.kwargs["lead_pk"], organization=self.request.user.organization)
         reminder = serializer.save(lead=lead, created_by=self.request.user)
         log_activity(
             lead,
@@ -319,15 +322,15 @@ class ActivityViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     permission_classes = [IsAdminOrAbove]
 
     def get_queryset(self):
-        return Activity.objects.filter(lead_id=self.kwargs["lead_pk"]).select_related("user")
+        return Activity.objects.filter(lead_id=self.kwargs["lead_pk"], lead__organization=self.request.user.organization).select_related("user")
 
 
 # ──────────────────── My Reminders (global, for logged-in user) ────────────────────
 class MyRemindersView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAdminOrAbove]
 
     def get(self, request):
-        qs = Reminder.objects.filter(assigned_to=request.user).select_related("lead", "created_by")
+        qs = Reminder.objects.filter(assigned_to=request.user, lead__organization=request.user.organization).select_related("lead", "created_by")
         status_filter = request.query_params.get("status")
         if status_filter:
             qs = qs.filter(status=status_filter)
@@ -347,10 +350,10 @@ class CustomFieldViewSet(viewsets.ModelViewSet):
     ordering = ["order"]
 
     def get_queryset(self):
-        return CustomField.objects.all()
+        return CustomField.objects.filter(organization=self.request.user.organization)
 
     def perform_create(self, serializer):
-        serializer.save(created_by=self.request.user)
+        serializer.save(created_by=self.request.user, organization=self.request.user.organization)
 
     @action(
         detail=False,
@@ -360,7 +363,7 @@ class CustomFieldViewSet(viewsets.ModelViewSet):
     )
     def active_fields(self, request):
         """Returns only active custom fields — used by frontend lead forms."""
-        fields = CustomField.objects.filter(is_active=True)
+        fields = CustomField.objects.filter(organization=request.user.organization, is_active=True)
         return Response(CustomFieldSerializer(fields, many=True).data)
 
 
@@ -371,8 +374,8 @@ class DashboardView(APIView):
     def get(self, request):
         now = timezone.now()
 
-        lead_qs = Lead.objects.all()
-        reminder_qs = Reminder.objects.all()
+        lead_qs = Lead.objects.filter(organization=request.user.organization)
+        reminder_qs = Reminder.objects.filter(lead__organization=request.user.organization)
 
         # Lead status breakdown
         status_counts = dict(
@@ -396,7 +399,7 @@ class DashboardView(APIView):
         ).count()
 
         # Recent activity (last 20)
-        recent_activities = Activity.objects.select_related("user", "lead")[:20]
+        recent_activities = Activity.objects.filter(lead__organization=request.user.organization).select_related("user", "lead")[:20]
 
         # Today's new leads
         today_new = lead_qs.filter(created_at__date=now.date()).count()
@@ -433,9 +436,11 @@ class DataImportViewSet(
     mixins.ListModelMixin,
     viewsets.GenericViewSet,
 ):
-    queryset = DataImport.objects.all()
     serializer_class = DataImportSerializer
     permission_classes = [IsAdminOrAbove]
+
+    def get_queryset(self):
+        return DataImport.objects.filter(organization=self.request.user.organization)
 
     def create(self, request, *args, **kwargs):
         file = request.FILES.get("file")
@@ -451,7 +456,10 @@ class DataImportViewSet(
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        enforce_storage_limit(request.user.organization, file.size)
+
         data_import = DataImport.objects.create(
+            organization=request.user.organization,
             file_name=file.name,
             file=file,
             uploaded_by=request.user,

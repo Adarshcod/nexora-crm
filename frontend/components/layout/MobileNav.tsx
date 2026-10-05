@@ -2,9 +2,9 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { LayoutDashboard, LogOut, Megaphone, Menu, Settings, ShieldCheck, Upload, Users } from "lucide-react"
+import { Building2, LayoutDashboard, LogOut, Megaphone, Menu, Settings, ShieldCheck, Upload, Users } from "lucide-react"
 
-import { NexoraLogo } from "@/components/brand/nexora-logo"
+import { WorkspaceIdentity } from "@/components/brand/WorkspaceBrand"
 import NotificationBell from "@/components/layout/NotificationBell"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
@@ -26,19 +26,19 @@ export default function MobileNav() {
   return (
     <div className="lg:hidden">
       <header className="fixed inset-x-0 top-0 z-40 flex h-16 items-center justify-between border-b border-white/70 bg-white/90 px-4 backdrop-blur-xl">
-        <Link href="/dashboard"><NexoraLogo /></Link>
+        <Link href="/dashboard"><WorkspaceIdentity /></Link>
         <div className="flex items-center gap-1">
           <NotificationBell compact />
           <Sheet>
             <SheetTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Open navigation"><Menu className="h-5 w-5" /></Button></SheetTrigger>
             <SheetContent side="right" className="w-[88%] max-w-sm p-0">
               <SheetHeader className="border-b p-5 text-left">
-                <SheetTitle><NexoraLogo /></SheetTitle>
+                <SheetTitle><WorkspaceIdentity /></SheetTitle>
                 <p className="truncate text-sm text-muted-foreground">{user?.email}</p>
               </SheetHeader>
               <nav className="space-y-1 p-4" aria-label="Mobile navigation">
                 {[...links,
-                  ...(user?.role === "superadmin" ? [{ label: "Admin access", href: "/users", icon: ShieldCheck }] : []),
+                  ...(user?.role === "superadmin" ? [{ label: "Admin access", href: "/users", icon: ShieldCheck }, { label: "Workspace & billing", href: "/settings/workspace", icon: Building2 }] : []),
                   { label: "Custom fields", href: "/settings/custom-fields", icon: Settings },
                 ].map(({ label, href, icon: Icon }) => (
                   <SheetClose asChild key={href}>

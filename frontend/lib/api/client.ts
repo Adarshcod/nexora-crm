@@ -3,7 +3,7 @@ import axios, {
   InternalAxiosRequestConfig,
 } from "axios"
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? ""
 
 const api = axios.create({
   baseURL: `${BASE_URL}/api`,
@@ -103,7 +103,7 @@ api.interceptors.response.use(
 
         if (!refresh) {
           localStorage.clear()
-          window.location.href = "/login"
+          window.location.assign(new URL("/login", window.location.origin))
           return Promise.reject(error)
         }
 
@@ -133,7 +133,7 @@ api.interceptors.response.use(
 
         localStorage.clear()
 
-        window.location.href = "/login"
+        window.location.assign(new URL("/login", window.location.origin))
 
         return Promise.reject(refreshError)
 

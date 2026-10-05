@@ -19,10 +19,18 @@ from .services.wa_service import (
 def dispatch_campaign(campaign_id):
     from .models import Campaign, MessageLog, WATemplate, WhatsAppIntegration
 
-    WhatsAppIntegration.load()
+    try:
+        campaign_org = Campaign.objects.only("organization_id").get(
+            pk=campaign_id
+        ).organization
+    except Campaign.DoesNotExist:
+        return
+    WhatsAppIntegration.load(campaign_org)
     media_to_upload = False
     with transaction.atomic():
-        integration = WhatsAppIntegration.objects.select_for_update().get(pk=1)
+        integration = WhatsAppIntegration.objects.select_for_update().get(
+            organization=campaign_org
+        )
         try:
             campaign = Campaign.objects.select_for_update().select_related("template").get(
                 id=campaign_id
@@ -38,6 +46,7 @@ def dispatch_campaign(campaign_id):
 
         leads = list(campaign.leads.filter(whatsapp_opt_in=True).only("id", "phone"))
         used_today = MessageLog.objects.filter(
+            organization=campaign_org,
             created_at__date=timezone.localdate()
         ).count()
         if not leads or used_today + len(leads) > integration.daily_limit:
@@ -65,6 +74,7 @@ def dispatch_campaign(campaign_id):
                     content_type=_media_content_type(
                         campaign.media_original_name, campaign.media_type
                     ),
+                    integration=integration,
                 )
             media_id = str(uploaded.get("media_id") or "")
             if not media_id:
@@ -76,7 +86,9 @@ def dispatch_campaign(campaign_id):
             return
 
     with transaction.atomic():
-        integration = WhatsAppIntegration.objects.select_for_update().get(pk=1)
+        integration = WhatsAppIntegration.objects.select_for_update().get(
+            organization=campaign_org
+        )
         campaign = Campaign.objects.select_for_update().select_related("template").get(
             id=campaign_id
         )
@@ -88,6 +100,7 @@ def dispatch_campaign(campaign_id):
 
         leads = list(campaign.leads.filter(whatsapp_opt_in=True).only("id", "phone"))
         used_today = MessageLog.objects.filter(
+            organization=campaign_org,
             created_at__date=timezone.localdate()
         ).count()
         if not leads or used_today + len(leads) > integration.daily_limit:
@@ -95,9 +108,18 @@ def dispatch_campaign(campaign_id):
             campaign.save(update_fields=["status"])
             return
 
+        from core.usage import usage_snapshot
+
+        plan_usage = usage_snapshot(campaign_org)["monthly_messages"]
+        if plan_usage["used"] + len(leads) > plan_usage["limit"]:
+            campaign.status = Campaign.Status.FAILED
+            campaign.save(update_fields=["status"])
+            return
+
         MessageLog.objects.bulk_create(
             [
                 MessageLog(
+                    organization=campaign_org,
                     campaign=campaign,
                     lead=lead,
                     recipient_phone=lead.phone,
@@ -128,7 +150,7 @@ def dispatch_campaign(campaign_id):
 
 @shared_task(bind=True, max_retries=5, rate_limit="20/s")
 def send_single_wa_message(self, log_id):
-    from .models import MessageLog
+    from .models import MessageLog, WhatsAppIntegration
 
     try:
         log = MessageLog.objects.select_related(
@@ -140,6 +162,7 @@ def send_single_wa_message(self, log_id):
         return
 
     template = log.campaign.template
+    integration = WhatsAppIntegration.load(log.organization)
     lead = log.lead
     parameters = [str(getattr(lead, field_name, "") or "") for field_name in template.variables]
     payload = {
@@ -168,7 +191,7 @@ def send_single_wa_message(self, log_id):
     log.save(update_fields=["attempts", "last_attempt_at", "request_payload"])
 
     try:
-        data = wa_request("POST", "/send/", payload)
+        data = wa_request("POST", "/send/", payload, integration=integration)
         message_id = str(data.get("message_id") or "").strip()
         if not message_id:
             raise WhatsAppServiceError("Meta did not return a message ID")
@@ -199,6 +222,183 @@ def send_single_wa_message(self, log_id):
         log.save(update_fields=["status", "error_reason", "provider_error_code"])
     finally:
         check_campaign_completion.delay(log.campaign_id)
+
+
+@shared_task(bind=True, max_retries=5, rate_limit="20/s")
+def send_automation_run(self, run_id):
+    from .models import (
+        MessageLog,
+        WAAutomationRun,
+        WATemplate,
+        WhatsAppIntegration,
+    )
+
+    with transaction.atomic():
+        try:
+            run = (
+                WAAutomationRun.objects.select_for_update()
+                .select_related("rule", "rule__template", "lead", "message_log")
+                .get(pk=run_id)
+            )
+        except WAAutomationRun.DoesNotExist:
+            return
+        if run.status != WAAutomationRun.Status.QUEUED:
+            return
+        if run.scheduled_for > timezone.now():
+            send_automation_run.apply_async(args=[run.id], eta=run.scheduled_for)
+            return
+
+        organization = run.organization
+        WhatsAppIntegration.load(organization)
+        integration = WhatsAppIntegration.objects.select_for_update().get(
+            organization=organization
+        )
+        rule = run.rule
+        template = rule.template
+        lead = run.lead
+
+        skip_reason = ""
+        if not integration.is_enabled:
+            skip_reason = "WhatsApp sending is disabled"
+        elif not rule.is_active:
+            skip_reason = "Automation rule is inactive"
+        elif template.status != WATemplate.Status.APPROVED or not template.is_active:
+            skip_reason = "Template is not active and Meta-approved"
+        elif template.header_type != WATemplate.HeaderType.NONE:
+            skip_reason = "Automations require a text-only template"
+        elif not lead.whatsapp_opt_in:
+            skip_reason = "Lead has no recorded WhatsApp consent"
+        elif not lead.phone:
+            skip_reason = "Lead has no phone number"
+
+        if skip_reason:
+            run.status = WAAutomationRun.Status.SKIPPED
+            run.error_reason = skip_reason
+            run.completed_at = timezone.now()
+            run.save(update_fields=["status", "error_reason", "completed_at"])
+            return
+
+        used_today = MessageLog.objects.filter(
+            organization=organization,
+            created_at__date=timezone.localdate()
+        ).exclude(status=MessageLog.Status.FAILED).count()
+        if used_today >= integration.daily_limit:
+            run.status = WAAutomationRun.Status.FAILED
+            run.error_reason = "Daily WhatsApp safety limit has been reached"
+            run.completed_at = timezone.now()
+            run.save(update_fields=["status", "error_reason", "completed_at"])
+            return
+        from core.usage import usage_snapshot
+
+        plan_usage = usage_snapshot(organization)["monthly_messages"]
+        if plan_usage["used"] >= plan_usage["limit"]:
+            run.status = WAAutomationRun.Status.FAILED
+            run.error_reason = "Monthly plan message limit has been reached"
+            run.completed_at = timezone.now()
+            run.save(update_fields=["status", "error_reason", "completed_at"])
+            return
+
+        log = run.message_log
+        if log is None:
+            log = MessageLog.objects.create(
+                organization=organization,
+                lead=lead,
+                recipient_phone=lead.phone,
+                status=MessageLog.Status.QUEUED,
+            )
+            run.message_log = log
+        run.status = WAAutomationRun.Status.PROCESSING
+        run.started_at = run.started_at or timezone.now()
+        run.error_reason = ""
+        run.save(
+            update_fields=["message_log", "status", "started_at", "error_reason"]
+        )
+
+    parameters = [
+        str(getattr(lead, field_name, "") or "") for field_name in template.variables
+    ]
+    payload = {
+        "phone": lead.phone,
+        "template": template.name,
+        "language": template.language,
+        "parameters": parameters,
+        "log_id": log.id,
+    }
+    log.attempts += 1
+    log.last_attempt_at = timezone.now()
+    log.request_payload = {
+        "automation_rule_id": rule.id,
+        "template": template.name,
+        "language": template.language,
+        "parameter_count": len(parameters),
+    }
+    log.save(update_fields=["attempts", "last_attempt_at", "request_payload"])
+
+    try:
+        data = wa_request("POST", "/send/", payload, integration=integration)
+        message_id = str(data.get("message_id") or "").strip()
+        if not message_id:
+            raise WhatsAppServiceError("Meta did not return a message ID")
+        now = timezone.now()
+        log.wa_message_id = message_id
+        log.status = MessageLog.Status.SENT
+        log.sent_at = now
+        log.provider_response = {"accepted": True, "message_id": message_id}
+        log.error_reason = ""
+        log.provider_error_code = ""
+        log.save(
+            update_fields=[
+                "wa_message_id",
+                "status",
+                "sent_at",
+                "provider_response",
+                "error_reason",
+                "provider_error_code",
+            ]
+        )
+        WAAutomationRun.objects.filter(pk=run_id).update(
+            status=WAAutomationRun.Status.SENT,
+            completed_at=now,
+            error_reason="",
+        )
+    except WhatsAppServiceError as exc:
+        retryable = exc.status_code == 429 or exc.status_code >= 500
+        if retryable and self.request.retries < self.max_retries:
+            WAAutomationRun.objects.filter(pk=run_id).update(
+                status=WAAutomationRun.Status.QUEUED,
+                error_reason=str(exc)[:1000],
+            )
+            raise self.retry(
+                exc=exc,
+                countdown=min(30 * (2 ** self.request.retries), 900),
+            )
+        now = timezone.now()
+        log.status = MessageLog.Status.FAILED
+        log.error_reason = str(exc)[:1000]
+        log.provider_error_code = exc.code
+        log.save(update_fields=["status", "error_reason", "provider_error_code"])
+        WAAutomationRun.objects.filter(pk=run_id).update(
+            status=WAAutomationRun.Status.FAILED,
+            completed_at=now,
+            error_reason=str(exc)[:1000],
+        )
+
+
+@shared_task
+def dispatch_due_automation_runs():
+    from .models import WAAutomationRun
+
+    run_ids = list(
+        WAAutomationRun.objects.filter(
+            status=WAAutomationRun.Status.QUEUED,
+            scheduled_for__lte=timezone.now(),
+        )
+        .order_by("scheduled_for")
+        .values_list("id", flat=True)[:500]
+    )
+    for run_id in run_ids:
+        send_automation_run.delay(run_id)
+    return len(run_ids)
 
 
 @shared_task
@@ -258,25 +458,39 @@ def send_website_event_alert(self, event_pk):
             event = WebsiteLeadEvent.objects.get(pk=event_pk)
         except WebsiteLeadEvent.DoesNotExist:
             return
-        WhatsAppIntegration.load()
+        organization = event.organization
+        WhatsAppIntegration.load(organization)
         with transaction.atomic():
-            integration = WhatsAppIntegration.objects.select_for_update().get(pk=1)
+            integration = WhatsAppIntegration.objects.select_for_update().get(
+                organization=organization
+            )
             log, _ = MessageLog.objects.get_or_create(
                 website_event=event,
                 defaults={
-                    "recipient_phone": settings.WEBSITE_ALERT_PHONE,
+                    "organization": organization,
+                    "recipient_phone": integration.website_alert_phone,
                     "status": MessageLog.Status.QUEUED,
                 },
             )
             used_today = MessageLog.objects.filter(
+                organization=organization,
                 created_at__date=timezone.localdate()
             ).exclude(status=MessageLog.Status.FAILED).count()
-            if not integration.website_alerts_enabled or used_today > integration.daily_limit:
+            from core.usage import usage_snapshot
+
+            plan_usage = usage_snapshot(organization)["monthly_messages"]
+            if (
+                not integration.website_alerts_enabled
+                or used_today > integration.daily_limit
+                or plan_usage["used"] > plan_usage["limit"]
+            ):
                 log.status = MessageLog.Status.FAILED
                 log.error_reason = (
                     "Website WhatsApp alerts are disabled"
                     if not integration.website_alerts_enabled
                     else "Daily WhatsApp safety limit has been reached"
+                    if used_today > integration.daily_limit
+                    else "Monthly plan message limit has been reached"
                 )
                 log.save(update_fields=["status", "error_reason"])
                 return
@@ -286,19 +500,19 @@ def send_website_event_alert(self, event_pk):
             MessageLog.Status.READ,
         }:
             return
-        if not all(
-            [settings.WEBSITE_ALERT_PHONE, settings.WEBSITE_ALERT_TEMPLATE]
-        ):
+        if not all([integration.website_alert_phone, integration.website_alert_template]):
             log.status = MessageLog.Status.FAILED
             log.error_reason = "Website alert settings are incomplete"
             log.save(update_fields=["status", "error_reason"])
             return
         configured_template = WATemplate.objects.filter(
-            name=settings.WEBSITE_ALERT_TEMPLATE,
+            organization=organization,
+            name=integration.website_alert_template,
             status=WATemplate.Status.APPROVED,
             is_active=True,
         ).first()
         fallback_template = WATemplate.objects.filter(
+            organization=organization,
             name="nexora_new_enquiry",
             status=WATemplate.Status.APPROVED,
             is_active=True,
@@ -332,12 +546,13 @@ def send_website_event_alert(self, event_pk):
                 "POST",
                 "/send/",
                 {
-                    "phone": settings.WEBSITE_ALERT_PHONE,
+                    "phone": integration.website_alert_phone,
                     "template": selected_template.name,
                     "language": selected_template.language,
                     "parameters": parameters,
                     "log_id": log.id,
                 },
+                integration=integration,
             )
             message_id = str(response.get("message_id") or "")
             if not message_id:

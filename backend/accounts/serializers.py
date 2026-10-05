@@ -7,7 +7,7 @@ User = get_user_model()
 
 
 class UserSerializer(serializers.ModelSerializer):
-    password = serializers.CharField(write_only=True, min_length=8)
+    password = serializers.CharField(write_only=True, min_length=12)
 
     class Meta:
         model = User
@@ -18,11 +18,12 @@ class UserSerializer(serializers.ModelSerializer):
             "first_name",
             "last_name",
             "role",
+            "organization",
             "is_active",
             "password",
             "date_joined",
         ]
-        read_only_fields = ["id", "role", "date_joined"]
+        read_only_fields = ["id", "role", "organization", "date_joined"]
 
     def create(self, validated_data):
         password = validated_data.pop("password")
@@ -51,6 +52,7 @@ class UserMeSerializer(serializers.ModelSerializer):
             "first_name",
             "last_name",
             "role",
+            "organization",
             "is_active",
             "date_joined",
         ]
@@ -60,7 +62,7 @@ class UserMeSerializer(serializers.ModelSerializer):
 class UserBriefSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ["id", "email", "first_name", "last_name", "role"]
+        fields = ["id", "email", "first_name", "last_name", "role", "organization"]
         read_only_fields = fields
 
 

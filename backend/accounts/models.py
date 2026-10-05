@@ -9,6 +9,9 @@ class User(AbstractUser):
 
     email = models.EmailField(unique=True)
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.ADMIN)
+    organization = models.ForeignKey(
+        "core.Organization", on_delete=models.CASCADE, related_name="users"
+    )
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["username", "first_name", "last_name"]

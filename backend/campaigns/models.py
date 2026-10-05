@@ -36,7 +36,8 @@ class WATemplate(models.Model):
         PAUSED = "PAUSED", "Paused"
         DISABLED = "DISABLED", "Disabled"
 
-    name = models.CharField(max_length=255, unique=True)
+    organization = models.ForeignKey("core.Organization", on_delete=models.CASCADE, related_name="wa_templates")
+    name = models.CharField(max_length=255)
     display_name = models.CharField(max_length=255)
     meta_template_id = models.CharField(max_length=255, blank=True, default="", db_index=True)
     category = models.CharField(
@@ -65,6 +66,11 @@ class WATemplate(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "name"], name="wa_template_org_name_unique"
+            )
+        ]
 
     def __str__(self):
         return self.display_name
@@ -84,6 +90,9 @@ class Campaign(models.Model):
         DONE = "done", "Done"
         FAILED = "failed", "Failed"
 
+    organization = models.ForeignKey(
+        "core.Organization", on_delete=models.CASCADE, related_name="campaigns"
+    )
     name = models.CharField(max_length=255)
     campaign_type = models.CharField(
         max_length=20, choices=CampaignType.choices, default=CampaignType.CUSTOM
@@ -116,6 +125,11 @@ class Campaign(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "name"], name="campaign_org_name_unique"
+            )
+        ]
 
     def __str__(self):
         return f"{self.name} ({self.status})"
@@ -129,6 +143,7 @@ class MessageLog(models.Model):
         READ = "read", "Read"
         FAILED = "failed", "Failed"
 
+    organization = models.ForeignKey("core.Organization", on_delete=models.CASCADE, related_name="message_logs")
     campaign = models.ForeignKey(
         Campaign, on_delete=models.CASCADE, related_name="message_logs", null=True, blank=True
     )
@@ -171,8 +186,13 @@ class MessageLog(models.Model):
 
 
 class WhatsAppIntegration(models.Model):
+    organization = models.OneToOneField("core.Organization", on_delete=models.CASCADE, related_name="whatsapp_integration")
+    encrypted_credentials = models.TextField(blank=True, default="")
+    graph_api_version = models.CharField(max_length=20, default="v26.0")
     is_enabled = models.BooleanField(default=False)
     website_alerts_enabled = models.BooleanField(default=True)
+    website_alert_phone = models.CharField(max_length=20, blank=True, default="")
+    website_alert_template = models.CharField(max_length=255, blank=True, default="")
     daily_limit = models.PositiveIntegerField(default=1000)
     messages_per_second = models.PositiveSmallIntegerField(default=10)
     updated_by = models.ForeignKey(
@@ -188,19 +208,117 @@ class WhatsAppIntegration(models.Model):
         verbose_name = "WhatsApp integration"
 
     def save(self, *args, **kwargs):
-        self.pk = 1
         self.daily_limit = min(max(int(self.daily_limit), 1), 1000)
         self.messages_per_second = min(max(int(self.messages_per_second), 1), 20)
         super().save(*args, **kwargs)
 
     @classmethod
-    def load(cls):
-        instance, _ = cls.objects.get_or_create(pk=1)
+    def load(cls, organization):
+        instance, _ = cls.objects.get_or_create(organization=organization)
         return instance
 
 
+class WAAutomationRule(models.Model):
+    class Trigger(models.TextChoices):
+        LEAD_CREATED = "lead_created", "Lead created"
+        LEAD_STATUS_CHANGED = "lead_status_changed", "Lead status changed"
+        WEBSITE_LEAD_CAPTURED = "website_lead_captured", "Website lead captured"
+
+    organization = models.ForeignKey("core.Organization", on_delete=models.CASCADE, related_name="wa_automation_rules")
+    name = models.CharField(max_length=255)
+    trigger = models.CharField(max_length=40, choices=Trigger.choices, db_index=True)
+    template = models.ForeignKey(
+        WATemplate, on_delete=models.PROTECT, related_name="automation_rules"
+    )
+    trigger_status = models.CharField(
+        max_length=20, choices=Lead.Status.choices, blank=True, default=""
+    )
+    lead_source = models.CharField(
+        max_length=20, choices=Lead.Source.choices, blank=True, default=""
+    )
+    delay_minutes = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True, db_index=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="wa_automation_rules",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "name"], name="wa_rule_org_name_unique"
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["trigger", "is_active"],
+                name="wa_rule_trigger_active_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class WAAutomationRun(models.Model):
+    class Status(models.TextChoices):
+        QUEUED = "queued", "Queued"
+        PROCESSING = "processing", "Processing"
+        SENT = "sent", "Sent"
+        SKIPPED = "skipped", "Skipped"
+        FAILED = "failed", "Failed"
+
+    organization = models.ForeignKey("core.Organization", on_delete=models.CASCADE, related_name="wa_automation_runs")
+    rule = models.ForeignKey(
+        WAAutomationRule, on_delete=models.CASCADE, related_name="runs"
+    )
+    lead = models.ForeignKey(
+        Lead, on_delete=models.CASCADE, related_name="wa_automation_runs"
+    )
+    message_log = models.OneToOneField(
+        MessageLog,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="automation_run",
+    )
+    event_key = models.CharField(max_length=255)
+    trigger_context = models.JSONField(default=dict, blank=True)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.QUEUED, db_index=True
+    )
+    scheduled_for = models.DateTimeField(db_index=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    error_reason = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["rule", "event_key"], name="wa_rule_event_unique"
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["status", "scheduled_for"],
+                name="wa_run_status_due_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.rule.name}: {self.lead} ({self.status})"
+
+
 class WhatsAppWebhookEvent(models.Model):
-    event_key = models.CharField(max_length=64, unique=True)
+    organization = models.ForeignKey("core.Organization", on_delete=models.CASCADE, related_name="whatsapp_webhook_events")
+    event_key = models.CharField(max_length=64)
     event_type = models.CharField(max_length=40, blank=True, default="")
     payload = models.JSONField(default=dict)
     processed = models.BooleanField(default=False)
@@ -210,10 +328,16 @@ class WhatsAppWebhookEvent(models.Model):
 
     class Meta:
         ordering = ["-received_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "event_key"], name="wa_webhook_org_event_unique"
+            )
+        ]
 
 
 class WhatsAppInboundMessage(models.Model):
-    wa_message_id = models.CharField(max_length=255, unique=True)
+    organization = models.ForeignKey("core.Organization", on_delete=models.CASCADE, related_name="whatsapp_inbound_messages")
+    wa_message_id = models.CharField(max_length=255)
     phone = models.CharField(max_length=20, db_index=True)
     contact_name = models.CharField(max_length=255, blank=True, default="")
     message_type = models.CharField(max_length=40, blank=True, default="")
@@ -224,6 +348,11 @@ class WhatsAppInboundMessage(models.Model):
 
     class Meta:
         ordering = ["-received_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "wa_message_id"], name="wa_inbound_org_message_unique"
+            )
+        ]
 
 
 class WebsiteLeadEvent(models.Model):
@@ -249,7 +378,8 @@ class WebsiteLeadEvent(models.Model):
         COMPLETED = "completed", "Completed"
         DISMISSED = "dismissed", "Dismissed"
 
-    event_id = models.CharField(max_length=128, unique=True)
+    organization = models.ForeignKey("core.Organization", on_delete=models.CASCADE, related_name="website_lead_events")
+    event_id = models.CharField(max_length=128)
     event_type = models.CharField(max_length=40, choices=EventType.choices, db_index=True)
     lead = models.ForeignKey(
         Lead, on_delete=models.SET_NULL, null=True, related_name="website_events"
@@ -278,6 +408,7 @@ class WebsiteLeadEvent(models.Model):
 
     class Meta:
         ordering = ["-received_at"]
+        constraints = [models.UniqueConstraint(fields=["organization", "event_id"], name="website_event_org_id_unique")]
 
     def __str__(self):
         return f"{self.event_type}: {self.phone}"

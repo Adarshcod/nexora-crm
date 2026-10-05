@@ -27,8 +27,9 @@ class Lead(models.Model):
         REFERRAL = "referral", "Referral"
         OTHER = "other", "Other"
 
+    organization = models.ForeignKey("core.Organization", on_delete=models.CASCADE, related_name="leads")
     name = models.CharField(max_length=255)
-    phone = models.CharField(max_length=15, unique=True, null=True, blank=True)
+    phone = models.CharField(max_length=15, null=True, blank=True)
     email = models.EmailField(blank=True, default="")
     course = models.CharField(max_length=255, blank=True, default="")
     city = models.CharField(max_length=255, blank=True, default="")
@@ -74,6 +75,7 @@ class Lead(models.Model):
                 fields=["contact_status"], name="leads_lead_contact_idx"
             ),
         ]
+        constraints = [models.UniqueConstraint(fields=["organization", "phone"], name="lead_org_phone_unique")]
 
     def __str__(self):
         return f"{self.name} ({self.phone})"
@@ -85,6 +87,7 @@ class DataImport(models.Model):
         DONE = "done", "Done"
         FAILED = "failed", "Failed"
 
+    organization = models.ForeignKey("core.Organization", on_delete=models.CASCADE, related_name="data_imports")
     file_name = models.CharField(max_length=255)
     file = models.FileField(upload_to="imports/")
     total_rows = models.PositiveIntegerField(default=0)
@@ -216,6 +219,7 @@ class CustomField(models.Model):
         DATE = "date", "Date"
         EMAIL = "email", "Email"
 
+    organization = models.ForeignKey("core.Organization", on_delete=models.CASCADE, related_name="custom_fields")
     label = models.CharField(max_length=255)
     field_type = models.CharField(max_length=20, choices=FieldType.choices)
     placeholder = models.CharField(max_length=255, blank=True, default="")

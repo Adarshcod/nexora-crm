@@ -268,7 +268,9 @@ class LeadSerializer(serializers.ModelSerializer):
         active_fields = {
             str(field.id): field
             for field in CustomField.objects.filter(
-                id__in=field_ids, is_active=True
+                id__in=field_ids,
+                organization=self.context["request"].user.organization,
+                is_active=True,
             )
         }
         for field_id, value in values.items():
@@ -300,7 +302,9 @@ class LeadSerializer(serializers.ModelSerializer):
             )
         phone = attrs.get("phone")
         if phone:
-            duplicate = Lead.objects.filter(phone=phone)
+            duplicate = Lead.objects.filter(
+                phone=phone, organization=request.user.organization
+            )
             if self.instance:
                 duplicate = duplicate.exclude(pk=self.instance.pk)
             if duplicate.exists():
@@ -316,7 +320,11 @@ class LeadSerializer(serializers.ModelSerializer):
                 {"custom_fields": "Custom field ids must be integers."}
             )
         active_ids = set(
-            CustomField.objects.filter(id__in=field_ids, is_active=True).values_list(
+            CustomField.objects.filter(
+                id__in=field_ids,
+                organization=request.user.organization,
+                is_active=True,
+            ).values_list(
                 "id", flat=True
             )
         )
@@ -329,7 +337,9 @@ class LeadSerializer(serializers.ModelSerializer):
             return attrs
 
         missing = []
-        for field in CustomField.objects.filter(is_active=True, required=True):
+        for field in CustomField.objects.filter(
+            organization=request.user.organization, is_active=True, required=True
+        ):
             value = values.get(str(field.id), "")
             if not str(value).strip() or (
                 field.field_type == CustomField.FieldType.CHECKBOX

@@ -13,6 +13,8 @@ class Command(BaseCommand):
         parser.add_argument("--password", required=True)
         parser.add_argument("--first-name", default="Super")
         parser.add_argument("--last-name", default="Admin")
+        parser.add_argument("--company", required=True)
+        parser.add_argument("--workspace-slug", required=True)
 
     def handle(self, *args, **options):
         email = options["email"]
@@ -24,6 +26,26 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING(f"User {email} already exists. Skipping."))
             return
 
+        from core.models import Organization, Plan, Subscription
+
+        plan, _ = Plan.objects.get_or_create(
+            slug="self-hosted",
+            defaults={
+                "name": "Self-hosted",
+                "max_users": 1000,
+                "max_leads": 1000000,
+                "monthly_messages": 1000000,
+                "storage_mb": 102400,
+                "is_public": False,
+            },
+        )
+        organization, _ = Organization.objects.get_or_create(
+            slug=options["workspace_slug"],
+            defaults={"name": options["company"], "plan": plan, "status": "active"},
+        )
+        Subscription.objects.get_or_create(
+            organization=organization, defaults={"status": "active"}
+        )
         User.objects.create_superuser(
             email=email,
             username=options["username"],
@@ -31,5 +53,6 @@ class Command(BaseCommand):
             first_name=options["first_name"],
             last_name=options["last_name"],
             role="superadmin",
+            organization=organization,
         )
         self.stdout.write(self.style.SUCCESS(f"Superadmin {email} created successfully."))

@@ -95,13 +95,16 @@ def attach_website_event_activity(event):
 
 
 def find_or_create_website_lead(contact, defaults):
+    organization = defaults["organization"]
     phone = contact.get("phone") or None
     email = str(contact.get("email") or "").strip()
     lead = None
     if phone:
-        lead = Lead.objects.filter(phone=phone).first()
+        lead = Lead.objects.filter(organization=organization, phone=phone).first()
     if lead is None and email:
-        email_matches = Lead.objects.filter(email__iexact=email)
+        email_matches = Lead.objects.filter(
+            organization=organization, email__iexact=email
+        )
         if phone:
             email_matches = email_matches.filter(phone__isnull=True)
         lead = email_matches.order_by("-created_at").first()
@@ -109,7 +112,9 @@ def find_or_create_website_lead(contact, defaults):
     if lead is None:
         if not phone:
             return Lead.objects.create(phone=None, **defaults)
-        lead, created = Lead.objects.get_or_create(phone=phone, defaults=defaults)
+        lead, created = Lead.objects.get_or_create(
+            organization=organization, phone=phone, defaults=defaults
+        )
         if created:
             return lead
 
@@ -120,7 +125,7 @@ def find_or_create_website_lead(contact, defaults):
         lead.phone = phone
         update_fields.append("phone")
     for field, value in defaults.items():
-        if field == "source" or not value or getattr(lead, field):
+        if field in {"source", "organization"} or not value or getattr(lead, field):
             continue
         setattr(lead, field, value)
         update_fields.append(field)
@@ -142,11 +147,18 @@ class WebsiteContactSerializer(serializers.Serializer):
         return normalize_indian_phone(value) if value else ""
 
 
+class WebsiteWhatsAppConsentSerializer(serializers.Serializer):
+    opted_in = serializers.BooleanField()
+    source = serializers.CharField(max_length=100)
+    captured_at = serializers.DateTimeField()
+
+
 class WebsiteEventInputSerializer(serializers.Serializer):
     schema_version = serializers.CharField(max_length=20)
     source = serializers.CharField(max_length=100)
     source_url = serializers.URLField(max_length=500)
     contact = WebsiteContactSerializer()
+    whatsapp_consent = WebsiteWhatsAppConsentSerializer(required=False)
     details = serializers.JSONField(required=False, default=dict)
     event_id = serializers.CharField(max_length=128)
     event_type = serializers.ChoiceField(choices=WebsiteLeadEvent.EventType.choices)
@@ -161,7 +173,11 @@ class WebsiteEventInputSerializer(serializers.Serializer):
     def validate_source_url(self, value):
         parsed = urlparse(value)
         hostname = (parsed.hostname or "").lower()
-        allowed_hosts = {host.strip().lower() for host in settings.WEBSITE_EVENT_ALLOWED_HOSTS if host.strip()}
+        allowed_hosts = {
+            host.strip().lower()
+            for host in self.context.get("allowed_hosts", [])
+            if host.strip()
+        }
         is_allowed = any(hostname == host or hostname.endswith(f".{host}") for host in allowed_hosts)
         if parsed.scheme not in {"https", "http" if settings.DEBUG else "https"} or not is_allowed:
             raise serializers.ValidationError("source_url host is not allowed for this workspace.")
@@ -211,7 +227,24 @@ class WebsiteLeadEventIngestView(APIView):
     authentication_classes = []
     permission_classes = []
 
-    def post(self, request):
+    def post(self, request, workspace_slug=None):
+        from core.crypto import decrypt_dict
+        from core.models import IntegrationConnection, Organization
+
+        organization = Organization.objects.filter(slug=workspace_slug).first()
+        if not organization:
+            return Response({"detail": "Unknown workspace."}, status=404)
+        connection = IntegrationConnection.objects.filter(
+            organization=organization,
+            provider=IntegrationConnection.Provider.WEBSITE_LEADS,
+            is_enabled=True,
+        ).first()
+        if not connection:
+            return Response({"detail": "Website integration is not configured."}, status=503)
+        try:
+            secret = decrypt_dict(connection.encrypted_secrets).get("shared_secret", "")
+        except ValueError:
+            return Response({"detail": "Website integration credentials are unavailable."}, status=503)
         try:
             declared_size = int(request.META.get("CONTENT_LENGTH") or 0)
         except ValueError:
@@ -221,7 +254,6 @@ class WebsiteLeadEventIngestView(APIView):
         body = request.body
         if len(body) > MAX_EVENT_BYTES:
             return Response({"detail": "Request is too large."}, status=413)
-        secret = settings.WEBSITE_EVENTS_SHARED_SECRET
         if not secret:
             return Response({"detail": "Website integration is not configured."}, status=503)
         event_id = request.headers.get("X-Nexora-Event-ID", "")
@@ -247,7 +279,9 @@ class WebsiteLeadEventIngestView(APIView):
         if not isinstance(payload, dict):
             return Response({"detail": "Body must be a JSON object."}, status=400)
         digest = hashlib.sha256(body).hexdigest()
-        existing = WebsiteLeadEvent.objects.filter(event_id=event_id).first()
+        existing = WebsiteLeadEvent.objects.filter(
+            organization=organization, event_id=event_id
+        ).first()
         if existing:
             if existing.payload_sha256 != digest:
                 return Response({"detail": "Event ID was already used for another payload."}, status=409)
@@ -260,7 +294,10 @@ class WebsiteLeadEventIngestView(APIView):
                 {"status": "duplicate", "event_id": event_id}, status=status.HTTP_200_OK
             )
 
-        serializer = WebsiteEventInputSerializer(data=payload)
+        serializer = WebsiteEventInputSerializer(
+            data=payload,
+            context={"allowed_hosts": connection.configuration.get("allowed_hosts", [])},
+        )
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         if data["event_id"] != event_id:
@@ -269,9 +306,19 @@ class WebsiteLeadEventIngestView(APIView):
         details = data.get("details") or {}
         required_action = required_action_for(data["event_type"], details)
         defaults = {
+            "organization": organization,
             "name": contact.get("name") or contact.get("email") or "Website lead",
             "source": Lead.Source.WEBSITE,
         }
+        consent = data.get("whatsapp_consent") or {}
+        if consent.get("opted_in") and contact.get("phone"):
+            defaults.update(
+                {
+                    "whatsapp_opt_in": True,
+                    "whatsapp_opted_in_at": consent["captured_at"],
+                    "whatsapp_opt_in_source": consent["source"],
+                }
+            )
         for field in ("email", "city"):
             if contact.get(field):
                 defaults[field] = contact[field]
@@ -281,6 +328,7 @@ class WebsiteLeadEventIngestView(APIView):
             with transaction.atomic():
                 lead = find_or_create_website_lead(contact, defaults)
                 event = WebsiteLeadEvent.objects.create(
+                    organization=organization,
                     event_id=event_id,
                     event_type=data["event_type"],
                     lead=lead,
@@ -293,12 +341,27 @@ class WebsiteLeadEventIngestView(APIView):
                 )
                 attach_website_event_activity(event)
                 from .tasks import send_website_event_alert
+                from .services.automation import enqueue_automation_rules
 
                 transaction.on_commit(
                     lambda: send_website_event_alert.delay(event.id), robust=True
                 )
+                transaction.on_commit(
+                    lambda: enqueue_automation_rules(
+                        trigger="website_lead_captured",
+                        lead_id=lead.id,
+                        event_key=f"website-event:{event.event_id}",
+                        context={
+                            "event_id": event.event_id,
+                            "event_type": event.event_type,
+                        },
+                    ),
+                    robust=True,
+                )
         except IntegrityError:
-            existing = WebsiteLeadEvent.objects.filter(event_id=event_id).first()
+            existing = WebsiteLeadEvent.objects.filter(
+                organization=organization, event_id=event_id
+            ).first()
             if existing and existing.payload_sha256 == digest:
                 return Response({"status": "duplicate", "event_id": event_id})
             return Response({"detail": "Event ID conflict."}, status=409)
@@ -306,12 +369,16 @@ class WebsiteLeadEventIngestView(APIView):
 
 
 class WebsiteLeadEventViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = WebsiteLeadEvent.objects.select_related("lead", "notification")
     serializer_class = WebsiteLeadEventSerializer
     permission_classes = [IsAdminOrAbove]
     filter_backends = [DjangoFilterBackend, SearchFilter]
     filterset_fields = ["event_type", "action_status", "lead"]
     search_fields = ["event_id", "name", "phone", "email"]
+
+    def get_queryset(self):
+        return WebsiteLeadEvent.objects.filter(
+            organization=self.request.user.organization
+        ).select_related("lead", "notification")
 
     @action(detail=True, methods=["patch"], url_path="action")
     def update_action(self, request, pk=None):

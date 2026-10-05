@@ -2,8 +2,9 @@
 
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { BellRing, Inbox, LayoutList, MessageSquarePlus, Settings2, Sparkles } from "lucide-react"
+import { BellRing, Inbox, LayoutList, MessageSquarePlus, Settings2, Sparkles, Workflow } from "lucide-react"
 
+import { AutomationManager } from "@/components/campaigns/AutomationManager"
 import { CampaignBuilder } from "@/components/campaigns/CampaignBuilder"
 import { CampaignsTable } from "@/components/campaigns/CampaignsTable"
 import { TemplateManager } from "@/components/campaigns/TemplateManager"
@@ -14,12 +15,13 @@ import { useTemplates } from "@/hooks/use-templates"
 import { getInboundMessages, getWebsiteEvents, getWhatsAppIntegration } from "@/lib/api/whatsapp"
 import { useAuthStore } from "@/lib/store/auth"
 
-type Tab = "campaigns" | "create" | "templates" | "inbox" | "events" | "settings"
+type Tab = "campaigns" | "create" | "templates" | "automations" | "inbox" | "events" | "settings"
 
 const tabs: { key: Tab; label: string; icon: typeof LayoutList }[] = [
   { key: "campaigns", label: "Campaigns", icon: LayoutList },
   { key: "create", label: "Create", icon: MessageSquarePlus },
   { key: "templates", label: "Templates", icon: Sparkles },
+  { key: "automations", label: "Automations", icon: Workflow },
   { key: "inbox", label: "Inbound", icon: Inbox },
   { key: "events", label: "Website leads", icon: BellRing },
   { key: "settings", label: "Integration", icon: Settings2 },
@@ -57,6 +59,7 @@ export default function CampaignsPage() {
       {tab === "campaigns" && (campaigns.isLoading ? <Loading /> : <CampaignsTable campaigns={campaigns.data?.results ?? []} />)}
       {tab === "create" && <CampaignBuilder templates={templates.data ?? []} />}
       {tab === "templates" && <TemplateManager templates={templates.data ?? []} loading={templates.isLoading} />}
+      {tab === "automations" && <AutomationManager templates={templates.data ?? []} />}
       {tab === "settings" && (integration.data ? <WhatsAppSettings key={integration.data.updated_at} integration={integration.data} /> : <Loading />)}
       {tab === "events" && (websiteEvents.isLoading ? <Loading /> : <WebsiteEvents events={websiteEvents.data ?? []} />)}
       {tab === "inbox" && (

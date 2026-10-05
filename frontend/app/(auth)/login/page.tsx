@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { ArrowRight, Check, LoaderCircle, LockKeyhole, Mail } from "lucide-react"
 import { useRouter } from "next/navigation"
+import Link from "next/link"
 import { useForm } from "react-hook-form"
 import toast from "react-hot-toast"
 
@@ -68,11 +69,12 @@ export default function LoginPage() {
               <form onSubmit={handleSubmit((values) => mutation.mutate(values))} className="space-y-5">
                 <div className="space-y-2"><Label htmlFor="email">Email address</Label><div className="relative"><Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><Input id="email" autoComplete="email" type="email" className="h-11 pl-10" placeholder="you@company.com" {...register("email")} /></div>{errors.email && <p className="text-sm text-red-600">{errors.email.message}</p>}</div>
                 <div className="space-y-2"><Label htmlFor="password">Password</Label><div className="relative"><LockKeyhole className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><Input id="password" autoComplete="current-password" type="password" className="h-11 pl-10" placeholder="Enter your password" {...register("password")} /></div>{errors.password && <p className="text-sm text-red-600">{errors.password.message}</p>}</div>
+                <div className="text-right"><Link href="/forgot-password" className="text-sm font-medium text-primary hover:underline">Forgot password?</Link></div>
                 <Button type="submit" className="h-11 w-full gap-2" disabled={mutation.isPending}>{mutation.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}{mutation.isPending ? "Signing in…" : "Continue"}</Button>
               </form>
             </CardContent>
           </Card>
-          <p className="mt-6 text-center text-xs text-muted-foreground">Accounts are provisioned by your workspace superadmin.</p>
+          <p className="mt-6 text-center text-sm text-muted-foreground">Starting a new company? <Link href="/signup" className="font-semibold text-primary hover:underline">Create a workspace</Link></p>
         </div>
       </section>
     </main>

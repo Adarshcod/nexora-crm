@@ -17,9 +17,11 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",
     "corsheaders",
     "django_filters",
     "django_celery_beat",
+    "core",
     "accounts",
     "leads",
     "campaigns",
@@ -27,11 +29,13 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "core.middleware.RequestIDMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "core.middleware.AuditMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -100,6 +104,14 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
     ),
+    "DEFAULT_THROTTLE_CLASSES": (
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ),
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "120/minute",
+        "user": "600/minute",
+    },
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
 }
@@ -109,7 +121,7 @@ SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
     "ROTATE_REFRESH_TOKENS": True,
-    "BLACKLIST_AFTER_ROTATION": False,
+    "BLACKLIST_AFTER_ROTATION": True,
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
 
@@ -134,6 +146,13 @@ if not DEBUG:
 # --- Celery ---
 CELERY_BROKER_URL = config("CELERY_BROKER_URL", default="redis://redis:6379/0")
 CELERY_RESULT_BACKEND = config("CELERY_RESULT_BACKEND", default="redis://redis:6379/1")
+CACHE_URL = config("CACHE_URL", default="redis://redis:6379/2")
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": CACHE_URL,
+    }
+}
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
@@ -150,9 +169,29 @@ CELERY_BEAT_SCHEDULE = {
         "task": "campaigns.tasks.dispatch_scheduled_campaigns",
         "schedule": 60.0,
     },
+    "dispatch-due-whatsapp-automations": {
+        "task": "campaigns.tasks.dispatch_due_automation_runs",
+        "schedule": 60.0,
+    },
     "retry-website-event-alerts": {
         "task": "campaigns.tasks.retry_website_event_alerts",
         "schedule": 300.0,
+    },
+    "create-automatic-tenant-backups": {
+        "task": "core.tasks.create_automatic_backups",
+        "schedule": 86400.0,
+    },
+    "process-approved-account-deletions": {
+        "task": "core.tasks.process_account_deletions",
+        "schedule": 3600.0,
+    },
+    "cleanup-expired-tenant-archives": {
+        "task": "core.tasks.cleanup_expired_tenant_archives",
+        "schedule": 86400.0,
+    },
+    "suspend-expired-trials": {
+        "task": "core.tasks.suspend_expired_trials",
+        "schedule": 3600.0,
     },
 }
 
@@ -177,6 +216,33 @@ WEBSITE_ALERT_PHONE = config("WEBSITE_ALERT_PHONE", default="")
 WEBSITE_ALERT_TEMPLATE = config("WEBSITE_ALERT_TEMPLATE", default="")
 WEBSITE_ALERT_LANGUAGE = config("WEBSITE_ALERT_LANGUAGE", default="en_US")
 WEBSITE_EVENTS_ADMIN_URL = config("WEBSITE_EVENTS_ADMIN_URL", default="")
+ALLOW_LEGACY_ORGLESS_USERS = config(
+    "ALLOW_LEGACY_ORGLESS_USERS", default=False, cast=bool
+)
+
+# --- Commercial SaaS services (disabled until configured) ---
+APP_PUBLIC_URL = config("APP_PUBLIC_URL", default="")
+FIELD_ENCRYPTION_KEY = config("FIELD_ENCRYPTION_KEY", default="")
+STRIPE_SECRET_KEY = config("STRIPE_SECRET_KEY", default="")
+STRIPE_WEBHOOK_SECRET = config("STRIPE_WEBHOOK_SECRET", default="")
+RESEND_API_KEY = config("RESEND_API_KEY", default="")
+TRANSACTIONAL_EMAIL_FROM = config("TRANSACTIONAL_EMAIL_FROM", default="")
+TERMS_VERSION = config("TERMS_VERSION", default="")
+PRIVACY_VERSION = config("PRIVACY_VERSION", default="")
+SENTRY_DSN = config("SENTRY_DSN", default="")
+
+if SENTRY_DSN:
+    import sentry_sdk
+
+    sentry_sdk.init(dsn=SENTRY_DSN, send_default_pii=False, traces_sample_rate=0.1)
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"json": {"format": '{"level":"%(levelname)s","time":"%(asctime)s","logger":"%(name)s","message":"%(message)s"}'}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "json"}},
+    "root": {"handlers": ["console"], "level": "INFO"},
+}
 
 # --- Storage (local by default, S3/R2 for production) ---
 USE_S3 = config("USE_S3", default=False, cast=bool)

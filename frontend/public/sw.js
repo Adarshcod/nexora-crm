@@ -10,8 +10,8 @@ self.addEventListener("push", (event) => {
 
   const options = {
     body: data.body || "",
-    icon: "/next.svg",
-    badge: "/next.svg",
+    icon: "/nexora-logo-concept.png",
+    badge: "/nexora-logo-concept.png",
     tag: data.tag || "crm-notification",
     data: { url: data.url || "/dashboard" },
     vibrate: [200, 100, 200],

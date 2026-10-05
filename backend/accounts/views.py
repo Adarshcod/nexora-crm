@@ -13,6 +13,7 @@ from .serializers import (
     UserMeSerializer,
     UserSerializer,
 )
+from core.usage import enforce_limit
 
 User = get_user_model()
 
@@ -35,7 +36,11 @@ class UserViewSet(viewsets.ModelViewSet):
     ordering = ["-date_joined"]
 
     def get_queryset(self):
-        return User.objects.all()
+        return User.objects.filter(organization=self.request.user.organization)
+
+    def perform_create(self, serializer):
+        enforce_limit(self.request.user.organization, "users")
+        serializer.save(organization=self.request.user.organization)
 
     def destroy(self, request, *args, **kwargs):
         user = self.get_object()
@@ -61,11 +66,11 @@ class AssigneeListView(generics.ListAPIView):
     permission_classes = [IsAdminOrAbove]
 
     def get_queryset(self):
-        return User.objects.filter(role=User.Role.ADMIN, is_active=True)
+        return User.objects.filter(organization=self.request.user.organization, role=User.Role.ADMIN, is_active=True)
 
 
 class PushSubscribeView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAdminOrAbove]
 
     def post(self, request):
         endpoint = request.data.get("endpoint")
