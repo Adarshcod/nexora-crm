@@ -128,7 +128,7 @@ def readiness(integration=None) -> dict[str, Any]:
     workspace_slug = ""
     if integration and integration.organization_id:
         workspace_slug = integration.organization.slug
-    public_url = settings.APP_PUBLIC_URL.rstrip("/")
+    public_url = settings.API_PUBLIC_URL.rstrip("/")
     return {
         "status": "ready" if not missing else "not_configured",
         "provider": "meta_graph_api",

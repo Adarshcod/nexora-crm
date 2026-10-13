@@ -222,6 +222,7 @@ ALLOW_LEGACY_ORGLESS_USERS = config(
 
 # --- Commercial SaaS services (disabled until configured) ---
 APP_PUBLIC_URL = config("APP_PUBLIC_URL", default="")
+API_PUBLIC_URL = config("API_PUBLIC_URL", default=APP_PUBLIC_URL)
 FIELD_ENCRYPTION_KEY = config("FIELD_ENCRYPTION_KEY", default="")
 STRIPE_SECRET_KEY = config("STRIPE_SECRET_KEY", default="")
 STRIPE_WEBHOOK_SECRET = config("STRIPE_WEBHOOK_SECRET", default="")

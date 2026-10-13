@@ -47,13 +47,26 @@ export interface WhatsAppProviderReadiness {
 export interface WhatsAppIntegration {
   is_enabled: boolean
   website_alerts_enabled: boolean
+  website_alert_phone: string
+  website_alert_template: string
   daily_limit: number
   messages_per_second: number
+  graph_api_version: string
+  credentials_configured: boolean
   updated_at: string
   used_today: number
   remaining_today: number
   inbound_today: number
   provider: WhatsAppProviderReadiness
+}
+
+export interface WhatsAppCredentials {
+  access_token: string
+  app_secret: string
+  app_id: string
+  waba_id: string
+  phone_number_id: string
+  webhook_verify_token: string
 }
 
 export interface WhatsAppInboundMessage {

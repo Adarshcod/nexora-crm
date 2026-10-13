@@ -1,5 +1,5 @@
 import api from "@/lib/api/client"
-import { WebsiteLeadEvent, WhatsAppInboundMessage, WhatsAppIntegration } from "@/lib/types/template"
+import { WebsiteLeadEvent, WhatsAppCredentials, WhatsAppInboundMessage, WhatsAppIntegration } from "@/lib/types/template"
 
 export async function getWhatsAppIntegration(): Promise<WhatsAppIntegration> {
   const response = await api.get("/whatsapp/config/")
@@ -7,7 +7,7 @@ export async function getWhatsAppIntegration(): Promise<WhatsAppIntegration> {
 }
 
 export async function updateWhatsAppIntegration(
-  data: Pick<WhatsAppIntegration, "is_enabled" | "website_alerts_enabled" | "daily_limit" | "messages_per_second">
+  data: Partial<Pick<WhatsAppIntegration, "is_enabled" | "website_alerts_enabled" | "website_alert_phone" | "website_alert_template" | "daily_limit" | "messages_per_second" | "graph_api_version">> & { credentials?: WhatsAppCredentials }
 ): Promise<WhatsAppIntegration> {
   const response = await api.patch("/whatsapp/config/", data)
   return response.data

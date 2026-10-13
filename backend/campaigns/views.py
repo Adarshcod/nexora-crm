@@ -357,6 +357,11 @@ class WhatsAppIntegrationView(APIView):
 
     def patch(self, request):
         integration = WhatsAppIntegration.load(request.user.organization)
+        if "credentials" in request.data and request.user.role != "superadmin":
+            return Response(
+                {"detail": "Only the workspace owner can replace Meta credentials."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         serializer = WhatsAppIntegrationSerializer(integration, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save(updated_by=request.user)
